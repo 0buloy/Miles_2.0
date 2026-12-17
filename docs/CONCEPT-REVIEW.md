@@ -48,6 +48,7 @@ The result is the specs in `specs/` and the principles in `.specify/memory/const
 | **Milestone readiness**: "Are we ready for UAT?" | A green/amber/red answer with the open prerequisites, overdue blockers and risks, in seconds and read-only. It fits the name *Miles*. | `003` |
 | **Unlinked-task digest** | A weekly card listing tasks with no "why", with suggested links to approve in one tap. It keeps impact answers complete (the brief's risk "links are incomplete"). | `005` |
 | **Change log / baseline diff**: "What changed since kickoff and why?" | Ready-made input for steering meetings and change orders, built from the approval audit trail that already exists. | `006` |
+| **Planner change alerts** (added after review) | Miles notices when a linked task's date, bucket, plan or completion changes, works out in code what that does to milestones, and alerts the PM only when it matters. Questions also see recent changes. | `008` |
 | **Close-out lesson drafting** | Grows the lessons library from real projects instead of a prepared set, with customer details removed and one PM approval to share. | `007` (spec only for the hackathon) |
 
 ### Missing design details

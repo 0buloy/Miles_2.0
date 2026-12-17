@@ -152,6 +152,7 @@ The team can move Miles to another Azure subscription (or tenant) without code c
   and group chats it responds only when @mentioned.
 - **FR-PLT-012**: A Planner sync MUST run every 15 minutes, and on demand. It updates the
   task title cache, flags tasks deleted in Planner, and lists tasks that have no links.
+  For linked tasks it also detects changes and raises alerts (`008-planner-alerts`).
 - **FR-PLT-013**: Every agent run and tool call MUST be traced (Foundry tracing and
   Application Insights) with a correlation ID. Logs MUST NOT contain secrets or message
   bodies, only IDs and record codes.

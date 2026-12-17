@@ -68,7 +68,10 @@ the evaluation report.
    answer card with sources.
 2. As a Unicorn-only member: *"What's in Phoenix?"*. You get no access.
 3. Send a test mail to `phoenix@`. Within 2 minutes the PM gets a match card.
-4. Optional R-01 check: publish the bare agent from the Foundry portal to Teams for the
+4. As the Phoenix PM, opt in to change alerts, then in Planner move TSK-002's due date
+   to 15 Jan. Within 20 minutes (working hours) you get a "Planner changes" card saying
+   MS-02 went from Green to Red (`008`, CHK-22).
+5. Optional R-01 check: publish the bare agent from the Foundry portal to Teams for the
    team only, and ask a read-only question.
 
 ## 7. Evaluate

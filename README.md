@@ -12,6 +12,7 @@ decision, prerequisite, risk or lesson behind each task. With those links Miles 
 | "@Miles capture the decisions from this channel" | Decision records linked to what they affect, proposed to the PM | [004](specs/004-decision-capture/spec.md) |
 | *(weekly, opt-in)* | A digest of Planner tasks with no *why*, with suggested links | [005](specs/005-unlinked-digest/spec.md) |
 | "What changed since kickoff, and why?" | Every approved change with its reason, source and approver; scope delta | [006](specs/006-change-log/spec.md) |
+| *(opt-in)* someone moves a date, completes, reopens, moves or deletes a linked task in Planner | Within 20 minutes, one card if it puts a milestone at risk or breaks a link; "What changed in Planner this week?" also works | [008](specs/008-planner-alerts/spec.md) |
 | "@Miles close out Phoenix" | Draft lessons with customer details removed; the PM picks which to share with all projects | [007](specs/007-closeout-lessons/spec.md) |
 
 **Miles proposes; the PM decides.** The model's only write is a proposal. A change is
@@ -40,7 +41,7 @@ Architecture, permissions and constraints: [specs/000-platform/plan.md](specs/00
 | `.specify/memory/constitution.md` | The 8 principles every spec and plan is checked against |
 | `docs/CONCEPT-REVIEW.md` | What was kept, removed, simplified and added from the brief |
 | `specs/000-platform/` | Shared platform: spec, plan, research (**[VERIFY]** items), data model, quickstart, tasks, contracts (tools, response, cards) |
-| `specs/001…007/` | One folder per feature: `spec.md`, `plan.md`, `tasks.md` |
+| `specs/001…008/` | One folder per feature: `spec.md`, `plan.md`, `tasks.md` |
 | `agent/` | Foundry agent definition (`agent.yaml`) and system prompt (`instructions.md`) |
 | `src/miles_service/` | The Miles service; deterministic parts are implemented, Graph/SQL/Search calls are stubs that name their task ID |
 | `db/` | T-SQL schema, the trace / readiness / link-health / change-log queries, synthetic seed data |

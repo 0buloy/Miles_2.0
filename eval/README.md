@@ -40,6 +40,7 @@ of the service).
 | `digest.jsonl` | high-confidence suggestions correct ≥ 70% | SC-DIG-01 |
 | `changelog.jsonl` | applied changes 100%; scope delta exact | SC-CHG-01, 02 |
 | `closeout.jsonl` | 0 customer terms after redaction | SC-CLO-02 |
+| `alerts.jsonl` | **100%** (every attention change alerted, no card for info only, no duplicates) | SC-ALR-01, 02 |
 
 Timing targets (SC-IMP-03, SC-KO-01, SC-RDY-02, NFR-PLT-01) come from Application
 Insights over the rehearsal runs, not from this harness.

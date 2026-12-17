@@ -181,6 +181,49 @@ CREATE TABLE task (
     CONSTRAINT uq_task_planner UNIQUE (planner_task_id)
 );
 
+-- Change detection for LINKED tasks only (008, Constitution I as amended in 1.2.0).
+-- What the sync saw last time, so the next sync can tell what changed. Never read as
+-- the current state: answers read Planner live.
+CREATE TABLE task_watch (
+    task_id INT NOT NULL,
+    etag NVARCHAR(100) NOT NULL,
+    plan_id NVARCHAR(100) NOT NULL,
+    bucket_name NVARCHAR(200) NULL,
+    due_date DATE NULL,
+    percent_complete TINYINT NOT NULL,
+    assignee_count TINYINT NOT NULL,
+    seen_at DATETIME2 NOT NULL CONSTRAINT df_watch_seen DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT pk_task_watch PRIMARY KEY (task_id),
+    CONSTRAINT fk_watch_task FOREIGN KEY (task_id) REFERENCES task (task_id) ON DELETE CASCADE,
+    CONSTRAINT ck_watch_percent CHECK (percent_complete BETWEEN 0 AND 100)
+);
+
+-- Detected Planner changes on linked tasks: the history behind alerts and
+-- "what changed in Planner". Kept for ALERTS_HISTORY_DAYS (default 90), then deleted.
+CREATE TABLE planner_change (
+    change_id BIGINT IDENTITY (1, 1) NOT NULL,
+    project_id NVARCHAR(40) NOT NULL,
+    task_id INT NOT NULL,
+    kind NVARCHAR(20) NOT NULL,
+    old_value NVARCHAR(200) NULL,
+    new_value NVARCHAR(200) NULL,
+    event_key NVARCHAR(500) NOT NULL,          -- change_watch.ChangeEvent.key
+    level NVARCHAR(10) NOT NULL,               -- attention | info
+    milestone_codes NVARCHAR(400) NULL,        -- milestones whose status this change moved
+    detected_at DATETIME2 NOT NULL CONSTRAINT df_change_detected DEFAULT SYSUTCDATETIME(),
+    alerted_at DATETIME2 NULL,                 -- set when shown on an alert card
+    CONSTRAINT pk_planner_change PRIMARY KEY (change_id),
+    CONSTRAINT fk_change_project FOREIGN KEY (project_id) REFERENCES project (project_id),
+    CONSTRAINT fk_change_task FOREIGN KEY (task_id) REFERENCES task (task_id),
+    CONSTRAINT ck_change_kind CHECK (
+        kind IN ('DueMoved', 'Completed', 'Reopened', 'BucketMoved', 'PlanMoved', 'Unassigned', 'Deleted')
+    ),
+    CONSTRAINT ck_change_level CHECK (level IN ('attention', 'info'))
+);
+
+CREATE INDEX ix_change_project_time ON planner_change (project_id, detected_at);
+CREATE INDEX ix_change_key ON planner_change (project_id, event_key);
+
 -- Lessons are shared across projects once the source project's PM approves them (007).
 CREATE TABLE lesson (
     lesson_id INT IDENTITY (1, 1) NOT NULL,
@@ -361,6 +404,8 @@ CREATE TABLE conversation_ref (
     project_id NVARCHAR(40) NULL,              -- set for project channels
     reference NVARCHAR(MAX) NOT NULL,          -- serialised ConversationReference
     digest_opt_in BIT NOT NULL CONSTRAINT df_conv_digest DEFAULT 0,
+    alerts_opt_in BIT NOT NULL CONSTRAINT df_conv_alerts DEFAULT 0,   -- 008
+    alerts_muted_until DATETIME2 NULL,                                 -- 008, "mute 7 days"
     updated_at DATETIME2 NOT NULL CONSTRAINT df_conv_updated DEFAULT SYSUTCDATETIME(),
     CONSTRAINT pk_conversation_ref PRIMARY KEY (conversation_id),
     CONSTRAINT ck_conv_type CHECK (conversation_type IN ('personal', 'channel', 'groupChat'))

@@ -33,6 +33,18 @@ class ReadinessSettings:
 
 
 @dataclass(frozen=True)
+class AlertSettings:
+    """Planner change alerts (008)."""
+    start_hour: int = 8                   # PM's local working hours, Monday–Friday
+    end_hour: int = 18
+    alert_buckets: frozenset[str] = frozenset({"Blocked"})
+    recent_days: int = 7                  # how far back check_readiness shows recent changes
+    max_items: int = 10
+    mute_days: int = 7
+    history_days: int = 90                # planner_change retention
+
+
+@dataclass(frozen=True)
 class Settings:
     tenant_id: str
     foundry_project_endpoint: str
@@ -48,6 +60,7 @@ class Settings:
     match_confident_score: float = 0.75
     max_tool_rounds: int = 8
     readiness: ReadinessSettings = field(default_factory=ReadinessSettings)
+    alerts: AlertSettings = field(default_factory=AlertSettings)
     contracts_dir: Path = REPO_ROOT / "specs" / "000-platform" / "contracts"
 
     @classmethod
@@ -72,5 +85,16 @@ class Settings:
                 amber_risk_score=int(env.get("READINESS_AMBER_RISK_SCORE", "8")),
                 soon_working_days=int(env.get("READINESS_SOON_WORKING_DAYS", "10")),
                 headsup_working_days=int(env.get("READINESS_HEADSUP_WORKING_DAYS", "5")),
+            ),
+            alerts=AlertSettings(
+                start_hour=int(env.get("ALERTS_START_HOUR", "8")),
+                end_hour=int(env.get("ALERTS_END_HOUR", "18")),
+                alert_buckets=frozenset(
+                    b.strip() for b in env.get("ALERTS_BUCKETS", "Blocked").split(",") if b.strip()
+                ),
+                recent_days=int(env.get("ALERTS_RECENT_DAYS", "7")),
+                max_items=int(env.get("ALERTS_MAX_ITEMS", "10")),
+                mute_days=int(env.get("ALERTS_MUTE_DAYS", "7")),
+                history_days=int(env.get("ALERTS_HISTORY_DAYS", "90")),
             ),
         )

@@ -13,12 +13,17 @@ every `plan.md`. A plan that fails a gate is not ready for `tasks.md`.
 
 - Miles MUST NOT duplicate Planner or Planner Agent. Status reports, task status, due
   dates and assignees stay in Planner and are read live when needed.
-- Miles stores Planner task IDs plus a display title cache, and nothing else about a task.
+- Miles stores Planner task IDs plus a display title cache. The one exception is change
+  detection for **linked** tasks: Miles MAY keep what it saw at the last sync (etag, plan,
+  bucket, due date, percent complete, number of assignees) and a dated log of the changes
+  it detected, kept for 90 days. These are history for alerts, never the current state:
+  every answer about a task's state reads Planner live.
 - Miles adds what Planner lacks: the links from each task to its requirements,
   prerequisites, decisions, risks and lessons.
 
-**Gate:** no table stores task status, due dates or assignees, and no feature produces a
-status report.
+**Gate:** no table stores task status, due dates or assignees except `task_watch` and
+`planner_change`, which no answer reads as the current state; no table stores who is
+assigned; and no feature produces a status report.
 
 ### II. The PM decides; Miles proposes
 
@@ -76,7 +81,9 @@ and `gaps[]`, and the Teams layer refuses to render an answer without them.
   tap (Approve, Reject, or pick one of the offered options).
 - A user story MUST take the PM 3 or fewer steps from question to result.
 - Miles sends nothing unasked except the approval requests that a PM's own request leads
-  to and the digests the PM opted into. An empty digest is not sent.
+  to, and the digests and change alerts the PM opted into. An empty digest is not sent,
+  and an alert is sent only when something needs the PM's attention, in working hours,
+  batched into one card per project.
 - Defaults work without setup; settings are optional.
 
 **Gate:** each user story in a `spec.md` lists the PM's steps, and there are no more than 3.
@@ -127,9 +134,11 @@ supported languages, are constraints, not principles. They live in
   - PATCH: wording only.
 - Reviewers check the gates in every `plan.md` before approving it.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
+**Version**: 1.2.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
 
 Amendments:
+- 1.2.0: Planner change alerts (`008`). Principle I allows watch state and a 90-day change
+  log for linked tasks; principle VI allows opted-in change alerts.
 - 1.1.0: the PMO role is removed. The PM (or deputy) approves sharing lessons with all
   projects, and PMs and deputies are the only callers who can search lessons across
   projects (principles II and VII).

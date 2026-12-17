@@ -74,6 +74,11 @@ def working_days_between(start: date, end: date) -> int:
     return days
 
 
+def _due_after(task: TaskLive, state: TaskStateName, milestone_due: date | None) -> bool:
+    """An unfinished task planned to finish after its milestone (008: a moved due date)."""
+    return state != "done" and milestone_due is not None and task.due is not None and task.due > milestone_due
+
+
 def evaluate(
     *,
     today: date,
@@ -111,6 +116,9 @@ def evaluate(
             result.items.append({"code": task.code, "type": "Task", "title": task.title, "state": state})
             if state == "overdue":
                 red.append(Reason("task_overdue", f"{task.code} (for {pre.code}) is overdue.", [task.code, pre.code]))
+            elif _due_after(task, state, milestone_due):
+                red.append(Reason("task_due_after_milestone",
+                                  f"{task.code} (for {pre.code}) is due after the milestone.", [task.code, pre.code]))
         if soon and any(s != "done" for s in states):
             amber.append(Reason("prerequisite_open_soon", f"{pre.code} is not met and the milestone is close.", [pre.code]))
         if any(t.deleted_in_planner for t in pre.tasks):
@@ -124,6 +132,8 @@ def evaluate(
         result.items.append({"code": task.code, "type": "Task", "title": task.title, "state": state})
         if state == "overdue":
             red.append(Reason("task_overdue", f"{task.code} is overdue.", [task.code]))
+        elif _due_after(task, state, milestone_due):
+            red.append(Reason("task_due_after_milestone", f"{task.code} is due after the milestone.", [task.code]))
         elif soon and state == "not_started":
             amber.append(Reason("task_not_started_soon", f"{task.code} has not started and the milestone is close.", [task.code]))
 

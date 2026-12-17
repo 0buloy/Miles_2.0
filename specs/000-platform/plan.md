@@ -119,7 +119,14 @@ They hold no project role, so they cannot approve anything (FR-PLT-002).
 
 Every 15 minutes, and before each digest: list the plan's tasks, upsert `task` rows (new
 ones get a `TSK-` code and `created_by_cr_id = NULL`), refresh `title_cache`, and set
-`deleted_in_planner` for tasks that have gone. No status is stored.
+`deleted_in_planner` for tasks that have gone. No status is stored in `task`.
+
+For **linked** tasks the same run then compares each task with `task_watch` (etag first),
+records detected changes in `planner_change`, re-runs the readiness rules before and after
+for the milestones they touch, and sends one `change_alert` card per project when
+something needs the PM. A linked task missing from the plan is read on its own, so a task
+moved to another plan is followed instead of being flagged deleted. Details:
+[008 plan](../008-planner-alerts/plan.md).
 
 ## Content ingestion
 

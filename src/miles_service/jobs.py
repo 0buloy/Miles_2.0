@@ -17,8 +17,9 @@ def digest_due(local_now: datetime, last_sent: datetime | None, weekday: int = 0
 
 
 async def run_job(name: str) -> dict[str, int]:
-    """Dispatch: intake.poll_once, planner.sync_project (all projects), ingest.run,
-    digest (005 + 003 heads-up), approvals.expire_due. Tasks T017, T018, T022, T501, T307."""
+    """Dispatch: intake.poll_once, planner.sync_project (all projects, including 008 change
+    detection and alert cards), ingest.run, digest (005 + 003 heads-up), approvals.expire_due.
+    Tasks T017, T018, T022, T501, T307, T803."""
     if name not in JOBS:
         raise KeyError(name)
     raise NotImplementedError(f"job {name}")

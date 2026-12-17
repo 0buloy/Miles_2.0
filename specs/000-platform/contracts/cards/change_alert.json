@@ -1,0 +1,112 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Planner changes · ${project_name}",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "Detected ${detected_label}. Planner is unchanged by Miles; anything you want fixed comes as a proposal.",
+      "isSubtle": true,
+      "spacing": "None",
+      "wrap": true
+    },
+    {
+      "type": "Container",
+      "$data": "${attention}",
+      "separator": true,
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "⚠ ${text}",
+          "wrap": true
+        },
+        {
+          "type": "ActionSet",
+          "$when": "${action == 'readiness'}",
+          "actions": [
+            {
+              "type": "Action.Execute",
+              "title": "Check readiness",
+              "verb": "checkReadiness",
+              "data": {
+                "project_id": "${$root.project_id}",
+                "milestone_code": "${target_code}"
+              }
+            }
+          ]
+        },
+        {
+          "type": "ActionSet",
+          "$when": "${action == 'unlink'}",
+          "actions": [
+            {
+              "type": "Action.Execute",
+              "title": "Propose removing its links",
+              "verb": "proposeUnlink",
+              "data": {
+                "project_id": "${$root.project_id}",
+                "task_code": "${target_code}"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Container",
+      "$when": "${count(info) > 0}",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Also changed",
+          "weight": "Bolder",
+          "spacing": "Medium"
+        },
+        {
+          "type": "TextBlock",
+          "$data": "${info}",
+          "text": "• ${text}",
+          "wrap": true,
+          "spacing": "None"
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "$when": "${more > 0}",
+      "text": "…and ${more} more. Ask \"What changed in Planner this week?\" for the full list.",
+      "isSubtle": true,
+      "wrap": true
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "Open the plan",
+      "url": "${plan_url}"
+    },
+    {
+      "type": "Action.Execute",
+      "title": "Mute for ${mute_days} days",
+      "verb": "muteAlerts",
+      "data": {
+        "project_id": "${project_id}"
+      }
+    },
+    {
+      "type": "Action.Execute",
+      "title": "Stop change alerts",
+      "verb": "alertsOptOut",
+      "data": {
+        "project_id": "${project_id}"
+      }
+    }
+  ]
+}

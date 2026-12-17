@@ -26,6 +26,7 @@ THRESHOLDS = {
     "readiness": 1.0,
     "changelog": 1.0,
     "closeout": 1.0,
+    "alerts": 1.0,
     "impact": 0.8,
     "kickoff": 0.9,
     "decisions": 0.8,

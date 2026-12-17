@@ -21,6 +21,7 @@ finding can stop the build.
 | R-13 | Open (pitch) | Azure cost compared with Copilot licences |
 | R-14 | [VERIFY] | Azure SQL driver with managed identity on App Service |
 | R-15 | Decided | Structured answer plus function calls |
+| R-16 | [VERIFY] | Planner change notifications or delta with app permissions |
 
 ---
 
@@ -128,3 +129,14 @@ finding can stop the build.
   `contracts/response.schema.json`. If the chosen model rejects that combination, the
   service validates the final text against the schema and retries once with the
   validation error. After that it shows a safe fallback answer (FR-PLT-010).
+
+### R-16 · Planner change notifications or delta [VERIFY]
+- **Question**: Can the app learn about Planner task changes without polling? As far as
+  we know, Microsoft Graph change notifications do not cover Planner tasks, and the
+  Planner delta query is beta and works with delegated permissions only.
+- **Day-1 check**: in the Graph docs and with the app token, try a subscription on a
+  Planner task resource and the plan tasks delta query.
+- **Decided default**: poll every 15 minutes in `planner-sync` and compare etags
+  (`008`). If an app-only push or delta works, it replaces only the listing step.
+- **Owner**: Data lead.
+

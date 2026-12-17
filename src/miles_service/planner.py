@@ -15,6 +15,8 @@ WHY_MARKER = "— added by Miles"
 @dataclass(frozen=True)
 class PlannerTaskState:
     planner_task_id: str
+    etag: str                     # @odata.etag: changes on every update (008 change detection)
+    plan_id: str
     title: str
     percent_complete: int
     due: date | None
@@ -44,6 +46,11 @@ class PlannerClient:
     async def get_states(self, planner_task_ids: list[str]) -> dict[str, PlannerTaskState]:
         raise NotImplementedError("T017: read live task states")
 
+    async def get_task(self, planner_task_id: str) -> PlannerTaskState | None:
+        """GET /planner/tasks/{id}: None if deleted. Used for linked tasks missing from the plan
+        list, to tell "moved to another plan" from "deleted" (FR-ALR-006)."""
+        raise NotImplementedError("T801: single task read")
+
     async def create_task(self, plan_id: str, bucket: str, title: str, why_note: str) -> str:
         """Create a task and set its description; returns the Planner task ID. Only from approvals.apply()."""
         raise NotImplementedError("T205: create task with Why note")
@@ -54,5 +61,7 @@ class PlannerClient:
 
 
 async def sync_project(project_id: str) -> dict[str, int]:
-    """Upsert task rows, refresh title_cache, flag deleted tasks. Returns counts. Task T017."""
+    """Upsert task rows, refresh title_cache, flag deleted tasks (T017). Then, for linked
+    tasks only, compare with task_watch, record planner_change rows and queue alerts with
+    change_watch (T801–T803, 008). Returns counts."""
     raise NotImplementedError("T017: planner sync")

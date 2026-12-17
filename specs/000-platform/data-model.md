@@ -21,9 +21,11 @@ Microsoft Graph when an answer needs them.
 | `milestone` | `MS-03` | A named point in the plan (e.g. *UAT start*) | `planner_task_id` (the Planner task that carries the date) |
 | `task` | `TSK-012` | Mirror of a Planner task, for linking | `planner_task_id`, `title_cache`, `deleted_in_planner`, `created_by_cr_id` (NULL = created directly in Planner) |
 | `lesson` | `LES-0007` | A reusable lesson, shared across projects once approved | tags: `product_tag`, `phase_tag`, `issue_type_tag`; `status`: Draft, Approved, Rejected; `redacted`; `approved_by_oid` (the PM who shared it) |
+| `task_watch` | – | What the last sync saw for a **linked** task, to detect changes (`008`; Constitution I exception) | `etag`, `plan_id`, `bucket_name`, `due_date`, `percent_complete`, `assignee_count` (no names) |
+| `planner_change` | – | A Planner change Miles detected on a linked task; history for alerts and questions, kept 90 days | `kind` (DueMoved, Completed, Reopened, BucketMoved, PlanMoved, Unassigned, Deleted), `old_value`, `new_value`, `level` (attention, info), `milestone_codes`, `alerted_at` |
 | `link` | – | One typed edge between two records | `(from_type, from_id) → (to_type, to_id)`, `link_type`, `created_by_cr_id`, `removed_at` (soft delete) |
 | `change_request` | `CR-012` | Every proposal, its decision and its effect. **The audit trail.** | `kind`, `operations` (JSON), `base_versions`, `status`, `before_after`, `idempotency_key`, `expires_at` |
-| `conversation_ref` | – | Where Miles may send proactive messages | `reference`, `digest_opt_in` |
+| `conversation_ref` | – | Where Miles may send proactive messages | `reference`, `digest_opt_in`, `alerts_opt_in`, `alerts_muted_until` |
 | `agent_session` | – | Maps a Teams conversation + project to a Foundry response chain | `last_response_id` |
 
 Every "why" record has a `row_ver` (ROWVERSION), which the approval handler compares

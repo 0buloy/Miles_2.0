@@ -76,7 +76,8 @@ today they answer it by walking through Planner and their notes by hand.
 - **FR-RDY-003**: The status MUST follow these rules (`src/miles_service/readiness.py`,
   thresholds in settings):
   - **Red** if any: a gating prerequisite (not waived) has no satisfying task; a
-    satisfying or part-of task is overdue; an open risk threatening the milestone has a
+    satisfying or part-of task is overdue; an unfinished satisfying or part-of task is
+    due after the milestone date (see `008`); an open risk threatening the milestone has a
     score of 15 or more; the milestone date has passed with work not complete.
   - **Amber** if any (and not Red): the milestone is due within 10 working days and a
     gating prerequisite's tasks are not complete; an open threatening risk scores 8–14;

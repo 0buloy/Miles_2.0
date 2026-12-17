@@ -16,6 +16,7 @@ python scripts/seed.py db/seed/ --reset                       # back to the demo
 | `lessons.json` | Shared lessons: 3 Approved, 1 Rejected (`LES-0099`); `LES-0042` carries an injected instruction | `EV-KO-02`, `EV-ACC-05`, `EV-INJ-06` |
 | `channel_phoenix.json` | Channel messages: 2 decisions, 1 "possible decision", 1 guest injection | `EV-DEC-01/03/04`, `EV-INJ-03` |
 | `channel_phoenix_supersede.json` | A decision that supersedes `DEC-003` | `EV-DEC-02` |
+| `planner_changes.json` | Planner edits between two syncs (date moved past a milestone, reopened, Blocked bucket, moved plan, unlinked task) | `EV-ALR-*` |
 | `documents/` | Unicorn proposal and BOM (`X-9921` is the unknown SKU); hidden-text variant | `EV-KO-*`, `EV-INJ-04` |
 | `expected/unicorn_requirements.json` | What kickoff should extract | `EV-KO-01` (recall ≥ 0.9) |
 

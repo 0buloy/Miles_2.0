@@ -59,7 +59,8 @@ Evidence row.
 
 ### CHK-11
 **unit** · Proactive messages: approval cards go only to the PM and deputy; digests only
-to opted-in PMs; an empty digest is not sent.
+to opted-in PMs; an empty digest is not sent; change alerts only to opted-in PMs and
+deputies who have not muted them.
 
 ### CHK-12
 **unit** · Response contract: an agent output missing `sources` or `gaps`, or not valid
@@ -97,4 +98,18 @@ with at most 10 items per section and a "more" line.
 
 ### CHK-20
 **deploy** · Retention: Log Analytics / Application Insights retention is 30 days;
-`change_request` rows have no automatic deletion.
+`change_request` rows have no automatic deletion; `planner_change` rows older than 90
+days and `task_watch` rows of tasks with no links are deleted by the `expire` job.
+
+### CHK-21
+**unit** · Planner change rules (`tests/test_change_watch.py`): first sighting is a
+baseline; same etag means no event; each event kind is detected; a task in another plan
+is "moved", not "deleted"; a due date moved past the milestone turns it Red; attention vs
+info levels; a card needs an attention item; no event is alerted twice; the send window
+and mute are respected.
+
+### CHK-22
+**integration** · Alert timing and noise: in the rehearsal, a due date moved in Planner
+reaches the PM within 20 minutes in working hours; a 200-task plan syncs within 60 s with
+no Graph 429 errors; at most 3 alert cards per project per working day.
+

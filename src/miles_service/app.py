@@ -35,7 +35,7 @@ CAPTURE_REQUEST = re.compile(r"\bcapture\b.*\bdecisions?\b", re.I)
 
 @AGENT_APP.conversation_update("membersAdded")
 async def on_installed(context: TurnContext, state: TurnState) -> None:
-    """Store the conversation reference (FR-PLT-016); welcome card with the digest opt-in (FR-DIG-007)."""
+    """Store the conversation reference (FR-PLT-016); welcome card with the digest and change-alert opt-ins (FR-DIG-007, FR-ALR-008)."""
     raise NotImplementedError("T019, T506")
 
 
@@ -63,11 +63,15 @@ async def on_reject(context: TurnContext, state: TurnState, data: Any) -> Any:
     raise NotImplementedError("T014, T016: approvals.reject")
 
 
-@AGENT_APP.adaptive_card.action_execute(re.compile(r"^(confirmMatch|pickProject|proposeRevert|proposeDigestLinks|digestOptOut|refresh\w+)$"))
+@AGENT_APP.adaptive_card.action_execute(re.compile(
+    r"^(confirmMatch|pickProject|proposeRevert|proposeDigestLinks|digestOptOut"
+    r"|checkReadiness|proposeUnlink|muteAlerts|alertsOptIn|alertsOptOut|refresh\w+)$"))
 async def on_other_verbs(context: TurnContext, state: TurnState, data: Any) -> Any:
     """confirmMatch (001 turn 2), pickProject (FR-PLT-003), proposeRevert (FR-PLT-009),
-    proposeDigestLinks (FR-DIG-004), digestOptOut (FR-DIG-007), refresh* (R-08 approver view)."""
-    raise NotImplementedError("T102, T008, T504, T506")
+    proposeDigestLinks (FR-DIG-004), digestOptOut (FR-DIG-007), checkReadiness and
+    proposeUnlink (FR-ALR-006, FR-ALR-009), muteAlerts / alertsOptIn / alertsOptOut
+    (FR-ALR-008), refresh* (R-08 approver view)."""
+    raise NotImplementedError("T102, T008, T504, T506, T804, T805")
 
 
 @jwt_authorization_decorator  # Bot Framework token check for /api/messages only

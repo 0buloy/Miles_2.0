@@ -52,13 +52,13 @@ def test_risk_score_boundaries():
 
 
 def test_soon_window_makes_open_work_amber():
-    pre = GatingPrerequisite("PRE-001", "x", False, (task("TSK-001", 50, due=date(2027, 1, 20)),))
+    pre = GatingPrerequisite("PRE-001", "x", False, (task("TSK-001", 50, due=date(2026, 12, 30)),))
     soon = date(2026, 12, 31)       # 10 working days after 17 Dec 2026
     later = date(2027, 1, 4)        # 11 working days
     assert working_days_between(TODAY, soon) == 10
     assert run([pre], due=soon).rag == "Amber"
     assert run([pre], due=later).rag == "Green"
-    assert run(tasks=[task("TSK-003", 0, due=date(2027, 1, 20))], due=soon).rag == "Amber"
+    assert run(tasks=[task("TSK-003", 0, due=date(2026, 12, 30))], due=soon).rag == "Amber"
 
 
 def test_passed_milestone_with_open_work_is_red():
@@ -74,3 +74,18 @@ def test_no_date_skips_date_rules_and_says_so():
 def test_planner_unavailable_gives_no_status():
     result = run(planner=False)
     assert result.rag is None and result.gaps[0]["kind"] == "planner_unavailable"
+
+
+def test_task_due_after_milestone_is_red():
+    milestone = date(2027, 1, 12)
+    late = run(tasks=[task("TSK-002", 50, due=date(2027, 1, 15))], due=milestone)
+    assert late.rag == "Red" and late.reasons[0].rule == "task_due_after_milestone"
+    on_time = run(tasks=[task("TSK-002", 50, due=date(2027, 1, 12))], due=milestone)
+    assert on_time.rag == "Green"
+    done_late = run(tasks=[task("TSK-002", 100, due=date(2027, 1, 15))], due=milestone)
+    assert done_late.rag == "Green"
+
+
+def test_prerequisite_task_due_after_milestone_is_red():
+    pre = GatingPrerequisite("PRE-003", "Licences", False, (task("TSK-016", 0, due=date(2027, 3, 2)),))
+    assert run([pre], due=date(2027, 3, 1)).rag == "Red"

@@ -55,6 +55,12 @@ SAMPLES = {
                "suggestions": [{"index": 0, "preselected": "true", "task_code": "TSK-012", "task_title": "Defender",
                                 "link_type": "implements", "target_code": "REQ-003", "target_title": "Intune", "confidence": "high"}],
                "other_items": [{"text": "TSK-011 was deleted in Planner but still has links"}]},
+    "change_alert": {"project_name": "Phoenix", "project_id": "phoenix", "detected_label": "today 10:15",
+                     "plan_url": "https://example.invalid/plan", "mute_days": 7, "more": 1,
+                     "attention": [{"text": "MS-02 Pilot wave 1: Green → Red", "action": "readiness", "target_code": "MS-02"},
+                                   {"text": "TSK-006 moved to another plan", "action": "unlink", "target_code": "TSK-006"},
+                                   {"text": "TSK-004 unassigned", "action": "", "target_code": "TSK-004"}],
+                     "info": [{"text": "TSK-007 completed."}]},
     "lesson_review": {"project_name": "Phoenix", "cr_code": "CR-020", "idempotency_key": "k", "redaction_count": 2,
                       "redaction_warning": "",
                       "lessons": [{"index": 0, "title": "t", "phase_tag": "Design", "issue_type_tag": "Prerequisite",
@@ -82,3 +88,12 @@ def test_approval_result_shows_only_its_status(contracts_dir):
     data = dict(SAMPLES["approval_result"], status="Rejected", decision_note="Out of scope")
     text = json.dumps(render(load_template(contracts_dir, "approval_result"), data))
     assert "Rejected. Out of scope" in text and "Applied:" not in text and "Undo" not in text
+
+
+def test_change_alert_buttons_follow_the_item(contracts_dir):
+    card = render(load_template(contracts_dir, "change_alert"), SAMPLES["change_alert"])
+    verbs = [a["verb"] for c in card["body"] if c.get("type") == "Container"
+             for i in c.get("items", []) if i.get("type") == "ActionSet" for a in i["actions"]]
+    assert verbs == ["checkReadiness", "proposeUnlink"]
+    text = json.dumps(card)
+    assert '"milestone_code": "MS-02"' in text and '"project_id": "phoenix"' in text

@@ -1,6 +1,6 @@
 {
   "name": "list_change_log",
-  "description": "List the changes applied to the project since kickoff (or a date), with who approved them, when, and the request they came from, plus the scope delta (requirements added, changed, removed).",
+  "description": "List the changes applied to the project since kickoff (or a date), with who approved them, when, and the request they came from, plus the scope delta (requirements added, changed, removed). With include_planner_changes, also lists the Planner changes Miles detected on linked tasks (dates moved, tasks completed, reopened, moved or deleted).",
   "strict": true,
   "parameters": {
     "type": "object",
@@ -19,12 +19,17 @@
       },
       "include_rejected": {
         "type": "boolean"
+      },
+      "include_planner_changes": {
+        "type": "boolean",
+        "description": "true when the user asks what changed in Planner, or what changed recently, not only approved changes."
       }
     },
     "required": [
       "project_id",
       "since",
-      "include_rejected"
+      "include_rejected",
+      "include_planner_changes"
     ],
     "additionalProperties": false
   },
@@ -157,12 +162,71 @@
               "requirements_removed"
             ],
             "additionalProperties": false
+          },
+          "planner_changes": {
+            "type": "array",
+            "description": "Empty unless include_planner_changes is true (008).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "task_code": {
+                  "type": "string"
+                },
+                "task_title": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "DueMoved",
+                    "Completed",
+                    "Reopened",
+                    "BucketMoved",
+                    "PlanMoved",
+                    "Unassigned",
+                    "Deleted"
+                  ]
+                },
+                "old_value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "new_value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "milestone_codes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "detected_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "task_code",
+                "task_title",
+                "kind",
+                "old_value",
+                "new_value",
+                "milestone_codes",
+                "detected_at"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
           "baseline_at",
           "changes",
-          "scope_delta"
+          "scope_delta",
+          "planner_changes"
         ],
         "additionalProperties": false
       },
@@ -214,7 +278,8 @@
     "verified_by": [
       "EV-CHG-01",
       "EV-CHG-02",
-      "EV-CHG-03"
+      "EV-CHG-03",
+      "EV-ALR-07"
     ],
     "notes": "Runs db/queries/change_log.sql. The scope delta is computed in code from before_after."
   }

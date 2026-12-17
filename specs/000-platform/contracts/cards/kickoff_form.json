@@ -216,17 +216,17 @@
     {
       "type": "Input.ChoiceSet",
       "id": "channel_type",
-      "label": "Channel type",
+      "label": "Channel type (private unless you choose standard)",
       "style": "compact",
       "value": "${channel_type}",
       "choices": [
         {
-          "title": "Standard (everyone in the delivery team can see it)",
-          "value": "standard"
+          "title": "Private: only you, the deputy and the members above see the channel, its files and its plan",
+          "value": "private"
         },
         {
-          "title": "Private (only the people named above)",
-          "value": "private"
+          "title": "Standard: everyone in the delivery team can see it",
+          "value": "standard"
         }
       ]
     },

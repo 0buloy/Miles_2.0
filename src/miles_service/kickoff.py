@@ -4,6 +4,11 @@ Everything here is deterministic. The model drafts the *why* records and tasks f
 documents; the workspace (channel, members, plan, buckets, dates, folders) comes only from
 the PM's form and is built in code, so a document can never add a member or a channel
 (Constitution III).
+
+Project channels are **private** by default: only the people on the form see the channel,
+its files and its plan. A private channel has its own SharePoint site, which Teams sets up
+in the background, so the file steps run as a "finish" stage after the project is Active
+and are retried by the `planner-sync` job until they are done (R-17).
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ from datetime import date, timedelta
 from typing import Any, Literal
 
 ChannelType = Literal["standard", "private"]
+DEFAULT_CHANNEL_TYPE: ChannelType = "private"
 
 PRODUCT_TAGS = (
     "exchange-online", "teams", "sharepoint", "intune", "entra-id", "defender", "purview", "power-bi", "other",
@@ -57,7 +63,7 @@ class KickoffForm:
     members: tuple[str, ...] = ()
     phase_leads: dict[str, str] = field(default_factory=dict)   # phase -> user id
     other_customer_terms: tuple[str, ...] = ()
-    channel_type: ChannelType = "standard"
+    channel_type: ChannelType = DEFAULT_CHANNEL_TYPE
     weekly_link_check: bool = True
     change_alerts: bool = True
     notes: str | None = None
@@ -85,13 +91,15 @@ def _bool(value: str | None, default: bool) -> bool:
     return str(value).strip().lower() in ("true", "yes", "y", "on", "1")
 
 
-def parse_form(values: dict[str, Any], today: date) -> tuple[KickoffForm | None, dict[str, str]]:
+def parse_form(values: dict[str, Any], today: date, default_channel_type: ChannelType = DEFAULT_CHANNEL_TYPE,
+               ) -> tuple[KickoffForm | None, dict[str, str]]:
     """Validate the kickoff_form card submit (FR-KO-011). Returns (form, {}) or (None, errors).
+    A blank channel type takes the tenant's default (MILES_DEFAULT_CHANNEL_TYPE, private).
 
     Errors are per field, in plain English, so the card can be shown again with only
     those fields marked.
     """
-    v = {k: ("" if values.get(k) is None else str(values.get(k))) for k in FIELDS}
+    v ={k: ("" if values.get(k) is None else str(values.get(k))) for k in FIELDS}
     errors: dict[str, str] = {}
     for name in REQUIRED:
         if not v[name].strip():
@@ -118,9 +126,9 @@ def parse_form(values: dict[str, Any], today: date) -> tuple[KickoffForm | None,
     if unknown:
         errors["products"] = f"Unknown product: {', '.join(unknown)}. Choose from the list."
 
-    channel_type = (v["channel_type"].strip().lower() or "standard")
+    channel_type = (v["channel_type"].strip().lower() or default_channel_type)
     if channel_type not in ("standard", "private"):
-        errors["channel_type"] = "Choose Standard or Private."
+        errors["channel_type"] = "Choose Private or Standard."
 
     leads: dict[str, str] = {}
     for item in _split(v["phase_leads"]):
@@ -252,45 +260,59 @@ def schedule_phases(start: date, go_live: date, phases: list[Phase]) -> tuple[li
 
 
 StepKind = Literal[
-    "create_channel", "add_members", "create_plan", "add_planner_tab", "create_buckets", "create_records",
-    "create_tasks", "create_folders", "file_documents", "set_roles", "set_intake_address", "post_welcome",
-    "set_opt_ins", "set_baseline",
+    "add_members", "create_channel", "add_miles_to_channel", "create_plan", "add_planner_tab", "create_buckets",
+    "create_records", "create_tasks", "set_roles", "set_intake_address", "set_opt_ins", "set_baseline",
+    "post_welcome", "grant_site_access", "create_folders", "file_documents",
 ]
+Stage = Literal["apply", "finish"]
 
 
 @dataclass(frozen=True)
 class WorkspaceStep:
     kind: StepKind
     detail: str
-    undo: str | None   # how apply() reverses it if a later step fails; None = SQL transaction rollback
+    undo: str | None        # how apply() reverses it if a later step fails; None = SQL rollback or nothing to undo
+    stage: Stage = "apply"  # "finish": runs after the project is Active, retried until done, never undone
 
 
 def workspace_steps(form: KickoffForm, *, channel: str, existing_channel: bool, existing_plan: bool,
                     phases: list[PhaseDates], intake_address: str) -> list[WorkspaceStep]:
     """The ordered steps one Approve runs (FR-KO-013), shown on the review card and replayed
     by approvals.apply(). Steps that already exist (a project that has a channel and plan
-    but no baseline) are skipped."""
-    people = len(form.members) + (1 if form.deputy else 0)
+    but no baseline) are skipped.
+
+    People are added to the delivery team first, because a private channel's members must
+    already be team members. File steps are the "finish" stage (FR-KO-018)."""
+    private = form.channel_type == "private"
+    named = len(form.members) + (1 if form.deputy else 0)
     steps: list[WorkspaceStep] = []
     if not existing_channel:
-        steps.append(WorkspaceStep("create_channel", f"{form.channel_type.title()} channel '{channel}' in the delivery team",
-                                   "delete the channel"))
-    if people:
-        steps.append(WorkspaceStep("add_members", f"Add {people} people named on the form to the team"
-                                   + (" and the channel" if form.channel_type == "private" else ""),
+        who = f"you and {named} people named on the form" if named else "you"
+        steps.append(WorkspaceStep("add_members", f"Add {who} to the delivery team (people already in it are skipped)",
                                    "remove the people Miles added"))
+        if private:
+            owners = "you and the deputy as owners" if form.deputy else "you as owner"
+            others = f", {len(form.members)} members" if form.members else ""
+            steps.append(WorkspaceStep("create_channel", f"Private channel '{channel}': {owners}{others}",
+                                       "delete the channel"))
+            steps.append(WorkspaceStep("add_miles_to_channel", f"Add Miles to '{channel}' so it can post there and "
+                                       "answer @Miles", "removed with the channel"))
+        else:
+            steps.append(WorkspaceStep("create_channel", f"Standard channel '{channel}' in the delivery team",
+                                       "delete the channel"))
+    elif named:
+        steps.append(WorkspaceStep("add_members", f"Add {named} people named on the form to the team"
+                                   + (" and the channel" if private else ""), "remove the people Miles added"))
     if not existing_plan:
-        steps.append(WorkspaceStep("create_plan", f"Planner plan '{channel}'", "delete the plan"))
-        steps.append(WorkspaceStep("add_planner_tab", f"Pin the plan as a tab in '{channel}'", "removed with the channel"))
+        steps.append(WorkspaceStep("create_plan", f"Planner plan '{channel}'" + (
+            ", shared only with the channel's people" if private else " for the delivery team"), "delete the plan"))
+        steps.append(WorkspaceStep("add_planner_tab", f"Add the plan to '{channel}' as a tab", "removed with the channel"))
     if phases:
         steps.append(WorkspaceStep("create_buckets", "Buckets: " + ", ".join(p.name for p in phases), "removed with the plan"))
     steps += [
         WorkspaceStep("create_records", "Requirements, prerequisites, milestones, risks and links", None),
         WorkspaceStep("create_tasks", "Planner tasks with Why notes, first dates"
                       + (" and phase leads" if form.phase_leads else ""), "delete the tasks Miles created"),
-        WorkspaceStep("create_folders", "Folders: " + ", ".join(STANDARD_FOLDERS), "delete the folders"),
-        WorkspaceStep("file_documents", "Copy the proposal" + (" and BOM" if form.bom else "") + " to 01 Proposal",
-                      "removed with the folders"),
         WorkspaceStep("set_roles", "You as PM" + (", the deputy" if form.deputy else "")
                       + (f", {len(form.members)} members" if form.members else ""), None),
         WorkspaceStep("set_intake_address", f"Project email address {intake_address}", None),
@@ -299,9 +321,37 @@ def workspace_steps(form: KickoffForm, *, channel: str, existing_channel: bool, 
         WorkspaceStep("set_baseline", "Mark this kickoff as the project baseline", None),
         WorkspaceStep("post_welcome", f"Post a welcome summary in '{channel}'", None),
     ]
+    if private:
+        steps.append(WorkspaceStep("grant_site_access", f"Give Miles access to the files of '{channel}' "
+                                   "(a private channel has its own files site)", None, "finish"))
+    docs = "the proposal" + (" and BOM" if form.bom else "")
+    steps += [
+        WorkspaceStep("create_folders", "Folders: " + ", ".join(STANDARD_FOLDERS), None, "finish"),
+        WorkspaceStep("file_documents", f"Copy {docs} to 01 Proposal"
+                      + (" and remove them from the shared Kickoff folder" if private else ""), None, "finish"),
+    ]
     return steps
 
 
 def undo_order(done: list[WorkspaceStep]) -> list[WorkspaceStep]:
-    """What to reverse, newest first, when a step fails (FR-KO-015)."""
-    return [s for s in reversed(done) if s.undo and not s.undo.startswith("removed with")]
+    """What to reverse, newest first, when an apply-stage step fails (FR-KO-015).
+    Finish-stage steps are never undone: they are retried."""
+    return [s for s in reversed(done)
+            if s.stage == "apply" and s.undo and not s.undo.startswith("removed with")]
+
+
+def finish_steps(steps: list[WorkspaceStep]) -> list[WorkspaceStep]:
+    """The steps the planner-sync job retries after the project is Active (FR-KO-018)."""
+    return [s for s in steps if s.stage == "finish"]
+
+
+FINISH_GIVE_UP_HOURS = 24
+
+
+def finish_status(started_hours_ago: float, done: set[str], steps: list[WorkspaceStep]) -> str:
+    """'done', 'retry' or 'ask_pm' for a project's finishing steps (FR-KO-018). After a day
+    Miles stops retrying and tells the PM which steps are left and why."""
+    left = [s.kind for s in finish_steps(steps) if s.kind not in done]
+    if not left:
+        return "done"
+    return "ask_pm" if started_hours_ago >= FINISH_GIVE_UP_HOURS else "retry"

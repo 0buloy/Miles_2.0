@@ -40,6 +40,10 @@ param deliveryTeamId string = ''
 @description('Object ID of the Entra group whose members may start new projects (quickstart §3.5).')
 param pmGroupId string = ''
 
+@description('Channel type the kickoff form offers first (002). Use standard if private channels are not set up (quickstart §3.7).')
+@allowed([ 'private', 'standard' ])
+param defaultChannelType string = 'private'
+
 @description('App registration (client) ID of the bot. Empty on the first run: the bot and its secret are added on the second run, after quickstart §3.1.')
 param botAppId string = ''
 
@@ -57,6 +61,8 @@ var jobs = [
   { name: 'digest', frequency: 'Day', interval: 1 } // the service decides whose digest is due (jobs.digest_due)
 ]
 var jobAudience = 'api://${botAppId}'
+// The site-grant workflow needs the delivery Team (its channels) and the bot app (the grantee).
+var hasSiteGrant = hasBot && !empty(deliveryTeamId)
 
 // ---------- Monitoring ----------
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
@@ -197,11 +203,21 @@ resource schedulerIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@202
   location: location
 }
 
+// The service's identity for calling the site-grant workflow (002 plan, FR-KO-020). A separate
+// user-assigned identity, so the workflow can name its caller without a dependency cycle.
+resource siteGrantCaller 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: '${base}-sitegrant-caller-id'
+  location: location
+}
+
 resource web 'Microsoft.Web/sites@2024-04-01' = {
   name: '${base}-app'
   location: location
   kind: 'app,linux'
-  identity: { type: 'SystemAssigned' }
+  identity: {
+    type: 'SystemAssigned, UserAssigned'
+    userAssignedIdentities: { '${siteGrantCaller.id}': {} }
+  }
   properties: {
     serverFarmId: plan.id
     httpsOnly: true
@@ -227,8 +243,12 @@ resource web 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'MILES_INTAKE_MAILBOX', value: intakeMailbox }
         { name: 'MILES_DELIVERY_TEAM_ID', value: deliveryTeamId }
         { name: 'MILES_PM_GROUP_ID', value: pmGroupId }
+        { name: 'MILES_DEFAULT_CHANNEL_TYPE', value: defaultChannelType }
         { name: 'MILES_JOB_CALLER_OBJECT_ID', value: schedulerIdentity.properties.principalId }
         { name: 'MILES_JOB_AUDIENCE', value: hasBot ? jobAudience : '' }
+        // Private project channels: the URL of the site-grant workflow and the identity to call it with.
+        { name: 'MILES_SITE_GRANT_URL', value: hasSiteGrant ? listCallbackUrl('${siteGrant.id}/triggers/manual', '2019-05-01').basePath : '' }
+        { name: 'MILES_SITE_GRANT_CALLER_CLIENT_ID', value: siteGrantCaller.properties.clientId }
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
         // Microsoft 365 Agents SDK connection (load_configuration_from_env)
         { name: 'CONNECTIONS__SERVICE_CONNECTION__SETTINGS__AUTHTYPE', value: 'ClientSecret' }
@@ -305,6 +325,120 @@ resource schedulers 'Microsoft.Logic/workflows@2019-05-01' = [for job in jobs: i
   }
 }]
 
+// ---------- Site-grant workflow: gives Miles write on ONE private channel's own site ----------
+// The only identity in this resource group that holds Sites.FullControl.All (granted by the
+// admin, quickstart §3.7). Miles itself keeps Sites.Selected. Input: a channel ID only. The
+// workflow checks the channel is a private channel of the delivery Team, finds its site and
+// grants 'write' to the Miles app (botAppId) only. Callers: the siteGrantCaller identity only.
+resource siteGrant 'Microsoft.Logic/workflows@2019-05-01' = if (hasSiteGrant) {
+  name: '${base}-site-grant'
+  location: location
+  identity: { type: 'SystemAssigned' }
+  properties: {
+    state: 'Enabled'
+    accessControl: {
+      triggers: {
+        openAuthenticationPolicies: {
+          policies: {
+            milesService: {
+              type: 'AAD'
+              claims: [
+                { name: 'iss', value: '${environment().authentication.loginEndpoint}${tenantId}/' }
+                { name: 'aud', value: jobAudience }
+                { name: 'oid', value: siteGrantCaller.properties.principalId } // [VERIFY] R-17, CHK-25
+              ]
+            }
+          }
+        }
+      }
+    }
+    definition: {
+      '$schema': 'https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#'
+      contentVersion: '1.0.0.0'
+      triggers: {
+        manual: {
+          type: 'Request'
+          kind: 'Http'
+          inputs: {
+            method: 'POST'
+            schema: {
+              type: 'object'
+              properties: { channelId: { type: 'string' } }
+              required: [ 'channelId' ]
+            }
+          }
+        }
+      }
+      actions: {
+        get_channel: {
+          type: 'Http'
+          inputs: {
+            method: 'GET'
+            uri: 'https://graph.microsoft.com/v1.0/teams/${deliveryTeamId}/channels/@{encodeUriComponent(triggerBody()?[\'channelId\'])}'
+            authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
+          }
+        }
+        only_private_channels: {
+          type: 'If'
+          runAfter: { get_channel: [ 'Succeeded' ] }
+          expression: {
+            and: [ { equals: [ '@body(\'get_channel\')?[\'membershipType\']', 'private' ] } ]
+          }
+          actions: {
+            get_files_folder: {
+              type: 'Http'
+              inputs: {
+                method: 'GET'
+                uri: 'https://graph.microsoft.com/v1.0/teams/${deliveryTeamId}/channels/@{encodeUriComponent(triggerBody()?[\'channelId\'])}/filesFolder'
+                authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
+              }
+            }
+            grant_miles_write: {
+              type: 'Http'
+              runAfter: { get_files_folder: [ 'Succeeded' ] }
+              inputs: {
+                method: 'POST'
+                uri: 'https://graph.microsoft.com/v1.0/sites/@{body(\'get_files_folder\')?[\'parentReference\']?[\'siteId\']}/permissions'
+                body: {
+                  roles: [ 'write' ]
+                  grantedToIdentities: [ { application: { id: botAppId, displayName: 'Miles' } } ]
+                }
+                authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
+              }
+            }
+            granted: {
+              type: 'Response'
+              runAfter: { grant_miles_write: [ 'Succeeded' ] }
+              inputs: {
+                statusCode: 200
+                body: { siteId: '@{body(\'get_files_folder\')?[\'parentReference\']?[\'siteId\']}' }
+              }
+            }
+            site_not_ready: {
+              type: 'Response'
+              runAfter: { get_files_folder: [ 'Failed' ] }
+              inputs: { statusCode: 409, body: { error: 'The channel\'s site is not ready yet; try again later.' } }
+            }
+          }
+          else: {
+            actions: {
+              refused: {
+                type: 'Response'
+                inputs: { statusCode: 403, body: { error: 'Only private channels of the delivery team.' } }
+              }
+            }
+          }
+        }
+        not_in_delivery_team: {
+          type: 'Response'
+          runAfter: { get_channel: [ 'Failed' ] }
+          inputs: { statusCode: 403, body: { error: 'Only private channels of the delivery team.' } }
+        }
+      }
+    }
+  }
+}
+
 // ---------- Role assignments for the service's managed identity ----------
 var roles = {
   azureAiUser: '53ca6127-db72-4b80-b1b0-d745d6d5456d'
@@ -373,3 +507,4 @@ output searchEndpoint string = 'https://${search.name}.search.windows.net'
 output keyVaultName string = vault.name
 output schedulerPrincipalId string = schedulerIdentity.properties.principalId
 output botEnabled bool = hasBot
+output siteGrantPrincipalId string = hasSiteGrant ? siteGrant!.identity.principalId : ''

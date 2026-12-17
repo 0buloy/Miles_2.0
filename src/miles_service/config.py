@@ -57,6 +57,9 @@ class Settings:
     job_audience: str = ""              # audience of the scheduler's token (api://<bot app id>)
     delivery_team_id: str = ""          # the Team where Miles creates one channel per project (002)
     pm_group_id: str = ""               # Entra group whose members may start projects (002)
+    default_channel_type: str = "private"  # kickoff form default; "standard" if private channels are not set up (R-17)
+    site_grant_url: str = ""            # site-grant workflow for private channel sites (002, FR-KO-020)
+    site_grant_caller_client_id: str = ""  # managed identity the service uses to call it
     appinsights_connection_string: str | None = None
     proposal_ttl_hours: int = 72
     match_confident_score: float = 0.75
@@ -80,6 +83,9 @@ class Settings:
             job_audience=env.get("MILES_JOB_AUDIENCE", ""),
             delivery_team_id=env.get("MILES_DELIVERY_TEAM_ID", ""),
             pm_group_id=env.get("MILES_PM_GROUP_ID", ""),
+            default_channel_type=env.get("MILES_DEFAULT_CHANNEL_TYPE", "private"),
+            site_grant_url=env.get("MILES_SITE_GRANT_URL", ""),
+            site_grant_caller_client_id=env.get("MILES_SITE_GRANT_CALLER_CLIENT_ID", ""),
             appinsights_connection_string=env.get("APPLICATIONINSIGHTS_CONNECTION_STRING") or None,
             proposal_ttl_hours=int(env.get("MILES_PROPOSAL_TTL_HOURS", "72")),
             match_confident_score=float(env.get("MATCH_CONFIDENT_SCORE", "0.75")),

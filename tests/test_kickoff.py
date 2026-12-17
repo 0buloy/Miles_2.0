@@ -3,8 +3,8 @@
 from datetime import date
 
 from miles_service.kickoff import (
-    Phase, channel_name, intake_address_for, parse_form, parse_template, project_slug, schedule_phases,
-    undo_order, workspace_steps,
+    Phase, channel_name, finish_status, finish_steps, intake_address_for, parse_form, parse_template, project_slug,
+    schedule_phases, undo_order, workspace_steps,
 )
 
 TODAY = date(2026, 12, 17)
@@ -30,9 +30,16 @@ GOOD = {
 def test_good_form_parses():
     form, errors = parse_form(GOOD, TODAY)
     assert errors == {}
-    assert form.products == ("entra-id", "intune") and form.channel_type == "standard"
+    assert form.products == ("entra-id", "intune") and form.channel_type == "private"   # private by default
     assert form.customer_terms == ["Tailspin Toys", "Tailspin"]
     assert form.phase_leads == {"Design": "ken@contoso.example"}
+
+
+def test_tenant_can_default_to_standard_channels():
+    form, _ = parse_form(GOOD, TODAY, default_channel_type="standard")
+    assert form.channel_type == "standard"
+    form, _ = parse_form(dict(GOOD, channel_type="private"), TODAY, default_channel_type="standard")
+    assert form.channel_type == "private"
 
 
 def test_missing_and_bad_fields_are_reported_per_field():
@@ -104,16 +111,45 @@ def test_schedule_without_weeks_splits_evenly_and_says_so():
     assert "split evenly" in warnings[0]
 
 
-def test_workspace_steps_new_project_and_rollback_order():
-    form, _ = parse_form(GOOD, TODAY)
+def _steps(**overrides):
+    form, _ = parse_form(dict(GOOD, **overrides), TODAY)
     phases, _ = schedule_phases(form.start_date, form.go_live_date, [Phase("Design", 1, 3), Phase("Build", 4, 12)])
-    steps = workspace_steps(form, channel="Project Unicorn", existing_channel=False, existing_plan=False,
-                            phases=phases, intake_address="miles-intake+unicorn@contoso.example")
+    return workspace_steps(form, channel="Project Unicorn", existing_channel=False, existing_plan=False,
+                           phases=phases, intake_address="miles-intake+unicorn@contoso.example")
+
+
+def test_private_workspace_steps_and_rollback_order():
+    steps = _steps()
     kinds = [s.kind for s in steps]
-    assert kinds[:5] == ["create_channel", "add_members", "create_plan", "add_planner_tab", "create_buckets"]
-    assert kinds[-1] == "post_welcome" and "set_baseline" in kinds
-    done = steps[: kinds.index("create_folders")]          # the folder step failed
-    assert [s.kind for s in undo_order(done)] == ["create_tasks", "create_plan", "add_members", "create_channel"]
+    # People join the team first: a private channel's members must already be team members.
+    assert kinds[:6] == ["add_members", "create_channel", "add_miles_to_channel", "create_plan",
+                         "add_planner_tab", "create_buckets"]
+    assert "Private channel 'Project Unicorn': you as owner, 1 members" == steps[1].detail
+    assert "shared only with the channel's people" in steps[3].detail
+    apply_kinds = [s.kind for s in steps if s.stage == "apply"]
+    assert apply_kinds[-1] == "post_welcome" and "set_baseline" in apply_kinds
+    assert [s.kind for s in finish_steps(steps)] == ["grant_site_access", "create_folders", "file_documents"]
+    assert "remove them from the shared Kickoff folder" in steps[-1].detail
+    done = steps[: kinds.index("create_tasks")]            # the task step failed
+    assert [s.kind for s in undo_order(done)] == ["create_plan", "create_channel", "add_members"]
+
+
+def test_standard_channel_is_still_offered():
+    steps = _steps(channel_type="standard")
+    kinds = [s.kind for s in steps]
+    assert kinds[:5] == ["add_members", "create_channel", "create_plan", "add_planner_tab", "create_buckets"]
+    assert "add_miles_to_channel" not in kinds and "grant_site_access" not in kinds
+    assert "for the delivery team" in steps[2].detail
+    assert [s.kind for s in finish_steps(steps)] == ["create_folders", "file_documents"]
+    assert "Kickoff folder" not in steps[-1].detail
+
+
+def test_finish_steps_are_retried_not_undone():
+    steps = _steps()
+    assert undo_order(steps) == undo_order([s for s in steps if s.stage == "apply"])
+    assert finish_status(0.5, set(), steps) == "retry"
+    assert finish_status(0.5, {"grant_site_access", "create_folders", "file_documents"}, steps) == "done"
+    assert finish_status(25, {"grant_site_access"}, steps) == "ask_pm"
 
 
 def test_existing_channel_and_plan_are_reused():
@@ -139,3 +175,4 @@ def test_unicorn_fixture_form_and_expected_dates_agree():
     assert channel_name(form.project_name, set()) == expected["channel"]
     assert intake_address_for(project_slug(form.project_name, set()), "miles-intake@contoso.example") == expected["intake_address"]
     assert form.phase_leads == {"Build": "ken"}
+    assert form.channel_type == expected["channel_type"] == "private"

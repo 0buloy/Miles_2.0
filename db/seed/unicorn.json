@@ -54,16 +54,27 @@
     "members": "ken",
     "phase_leads": "Build=ken",
     "other_customer_terms": "Tailspin",
-    "channel_type": "standard",
+    "channel_type": "private",
     "weekly_link_check": "true",
     "change_alerts": "true",
     "notes": "Pilot users are in the head office."
   },
   "expected_workspace": {
     "channel": "Project Unicorn",
-    "channel_type": "standard",
+    "channel_type": "private",
+    "channel_owners": [
+      "dana"
+    ],
+    "channel_members": [
+      "ken"
+    ],
+    "miles_in_channel": true,
     "plan": "Project Unicorn",
-    "members_added": [
+    "plan_shared_with": [
+      "dana",
+      "ken"
+    ],
+    "members_added_to_team": [
       "ken"
     ],
     "buckets": [
@@ -108,6 +119,15 @@
       "Unicorn BOM.xlsx"
     ],
     "intake_address": "miles-intake+unicorn@contoso.example",
-    "project_status_after": "Active"
+    "project_status_after": "Active",
+    "finish_steps": [
+      "grant_site_access",
+      "create_folders",
+      "file_documents"
+    ],
+    "originals_removed_from_kickoff_folder": [
+      "Kickoff/Unicorn proposal.docx",
+      "Kickoff/Unicorn BOM.xlsx"
+    ]
   }
 }

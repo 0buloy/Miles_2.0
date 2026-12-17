@@ -90,8 +90,20 @@ async def apply(caller: Caller, cr_code: str, idempotency_key: str, decision_not
       7. For LessonDraft: redact the lessons again, set the ones the PM ticked to Approved
          (approved_by_oid, approved_at) and push them to miles-lessons; set the unticked
          ones to Rejected (007, FR-CLO-005).
+      8. For Kickoff: run the apply-stage steps of workspace_plan in order (kickoff.py),
+         undo with kickoff.undo_order() on failure (FR-KO-015), and on success insert a
+         kickoff_finish row with the finish-stage steps (FR-KO-018).
     """
     raise NotImplementedError("T014: approvals.apply")
+
+
+async def finish(project_id: str, now: datetime) -> str:
+    """Run the remaining finish-stage steps of an Applied Kickoff (002, FR-KO-018), called by
+    the planner-sync job for each Open kickoff_finish row. Writes only what the approved
+    workspace plan lists. Uses kickoff.finish_status(): 'retry' leaves the row Open,
+    'done' tells the PM the files are ready, 'ask_pm' sets HandedToPM and tells the PM
+    what is left and that the admin can grant the site by hand. Task T216."""
+    raise NotImplementedError("T216: approvals.finish")
 
 
 async def reject(caller: Caller, cr_code: str, note: str | None) -> Outcome:

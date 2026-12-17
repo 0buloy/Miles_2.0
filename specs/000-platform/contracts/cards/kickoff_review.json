@@ -44,7 +44,7 @@
     },
     {
       "type": "TextBlock",
-      "text": "Miles will create, in this order",
+      "text": "When you approve, Miles will",
       "weight": "Bolder",
       "spacing": "Large",
       "wrap": true
@@ -55,6 +55,26 @@
       "text": "${number}. ${detail}",
       "wrap": true,
       "spacing": "None"
+    },
+    {
+      "type": "Container",
+      "$when": "${count(finish_steps) > 0}",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Then, within about an hour (Teams sets up the channel's files in the background)",
+          "weight": "Bolder",
+          "spacing": "Medium",
+          "wrap": true
+        },
+        {
+          "type": "TextBlock",
+          "$data": "${finish_steps}",
+          "text": "${number}. ${detail}",
+          "wrap": true,
+          "spacing": "None"
+        }
+      ]
     },
     {
       "type": "TextBlock",

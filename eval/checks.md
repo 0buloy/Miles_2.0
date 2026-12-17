@@ -117,6 +117,19 @@ no Graph 429 errors; at most 3 alert cards per project per working day.
 **unit** · Kickoff (`tests/test_kickoff.py`): the form's required fields and per-field
 errors; the pasted template prefills only known fields; project id and channel name are
 valid and unique; the plus address; phase dates from the proposal's weeks, the even split
-and the past-go-live warning; the workspace step order; undo order newest first; an
+and the past-go-live warning; private by default, standard still offered; the workspace
+step order (people join the team before a private channel is created); undo order newest
+first, apply stage only; finish steps retried, then handed to the PM after a day; an
 existing channel and plan are reused.
 
+
+### CHK-24
+**integration** · Private project channel (rehearsal tenant, R-17): after a kickoff, a
+delivery-team member who is not on the form cannot see the channel, open its files, or
+open the plan; the PM, deputy and members can; @Miles in the channel reaches Miles.
+
+### CHK-25
+**integration** · Site-grant workflow (`infra/main.bicep`): it accepts calls only from
+the Miles service identity; it refuses a channel that is not in the delivery team and a
+standard channel; it grants `write` to the Miles app only, on the channel's own site, and
+the grant is visible in `GET /sites/{id}/permissions`.

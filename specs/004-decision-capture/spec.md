@@ -52,6 +52,10 @@ them keeps future impact checks complete.
 - Messages with attachments: the attachment name is cited; its content is not read.
 - Channel reading isn't permitted in the tenant (R-09): Miles falls back to the thread it
   was @mentioned in.
+- A **private** project channel (the default since `002`, R-17): @Miles reaches Miles, but
+  RSC may not allow reading the channel's history. Miles then captures from the thread it
+  was @mentioned in, and the gaps say so. If the tenant does not allow Miles in private
+  channels at all, the PM forwards the messages to Miles in personal chat.
 
 ## Requirements *(mandatory)*
 

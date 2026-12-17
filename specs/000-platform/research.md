@@ -142,23 +142,44 @@ finding can stop the build.
   (`008`). If an app-only push or delta works, it replaces only the listing step.
 - **Owner**: Data lead.
 
-### R-17 · Kickoff workspace with app permissions [VERIFY]
-- **Questions** (`002`):
-  1. Can the app create a **standard channel** in the delivery team, add team members,
-     create a **Planner plan** owned by the team's group, and pin it as a **tab** in the
-     channel, all with application permissions?
-  2. For a **private channel**: can the app create it with the PM as owner, and can it
-     reach the private channel's own SharePoint site (`Sites.Selected` needs a grant per
-     site) and pin a Planner tab there?
-  3. How many channels can the delivery team hold (deleted channels count for a while),
-     and what should happen near the limit?
-  4. Is **plus addressing** on for the intake mailbox, so `miles-intake+unicorn@…` arrives
+### R-17 · Kickoff workspace with app permissions; private channels [VERIFY]
+- **Decided**: project channels are **private by default** (user decision, 2026-12-17);
+  standard stays an option on the form.
+- **What we found (2026-12-17, to confirm on day 1)**:
+  - Graph creates a private channel app-only (`POST /teams/{id}/channels`,
+    `membershipType: private`) with members in the same request; at least one owner must
+    be named, and members must already be team members. Members are added later with
+    `POST …/channels/{id}/members` (private and shared channels only).
+  - A private channel has its **own SharePoint site**. Community reports say it can
+    appear only after a delay (and, app-only, sometimes only once the files folder is
+    requested), and `filesFolder` returns 404 until then. `Sites.Selected` needs a grant
+    per site. Hence the finish stage and the site-grant workflow (002 plan).
+  - **Apps in private channels**: Microsoft announced that apps, including bots, can be
+    added to private channels (MC1197145); a rollout pause was reported in March 2026.
+    Bots are reported to receive @mentions in private channels, but RSC does not deliver
+    all private channel messages.
+  - **Planner tabs** were not available in private channels in older reports; we found no
+    current confirmation either way. Planner **rosters** (beta) can limit a plan to named
+    people with application permissions.
+  - **Limits**: Microsoft documents private channels inside the 1,000-channels-per-team
+    limit (deleted channels included) and 5,000 members per private channel; some tenants
+    may still have the older 30-private-channel limit until the rollout reaches them.
+- **Day-1 checks**, with the app token against a test team:
+  1. Create a private channel with an owner and a member; add another member.
+  2. Add Miles to it; @Miles in it; post a proactive card to it.
+  3. Create a roster and a roster plan with the channel's people; add it as a Planner tab
+     (or a website tab); confirm a team member outside the channel cannot open the plan.
+  4. Request `filesFolder` until it answers; time it; run the site-grant workflow; create
+     a folder with Miles's token.
+  5. Read the private channel's messages for decision capture (`004`) with RSC.
+  6. The tenant's private channel limit.
+  7. Is **plus addressing** on for the intake mailbox, so `miles-intake+unicorn@…` arrives
      with the original `To` header?
-- **Day-1 check**: run the kickoff steps by hand with the app token against a test team;
-  send mail to a plus address.
-- **Fallbacks**: (1) standard channels only, with the plan created by the protected
-  account; (2) private channels off (the form only offers standard); (3) a second delivery
-  team, chosen by setting; (4) the brief's per-project group address with the mail-flow
-  rule.
+- **Fallbacks** (each shown on the review card before Approve, FR-KO-019): Miles not
+  allowed in private channels → posts and questions go through personal chat; no Planner
+  tab → a website tab; no rosters → a group plan with a warning; no site-grant workflow →
+  the admin grants each site by hand, or `MILES_DEFAULT_CHANNEL_TYPE=standard`; near the
+  channel limit → a second delivery team, chosen by setting; no plus addressing → the
+  brief's per-project group address with the mail-flow rule.
 - **Owner**: Foundry agent & Teams app lead, with the tenant admin.
 

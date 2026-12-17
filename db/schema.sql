@@ -12,9 +12,12 @@ CREATE TABLE project (
     m365_group_id UNIQUEIDENTIFIER NULL,       -- the delivery Team's aadGroupId (shared by projects)
     channel_id NVARCHAR(200) NULL,             -- the project's own channel in that Team (002)
     channel_name NVARCHAR(50) NULL,
-    channel_type NVARCHAR(10) NULL,            -- standard | private
-    planner_plan_id NVARCHAR(100) NULL,        -- one plan per project, owned by the Team's group
-    folder_path NVARCHAR(400) NULL,            -- the channel's folder in the Team's document library
+    channel_type NVARCHAR(10) NULL,            -- private (default) | standard
+    posts_to NVARCHAR(10) NULL,                -- channel | personal (Miles not allowed in the private channel, R-17)
+    planner_plan_id NVARCHAR(100) NULL,        -- one plan per project
+    planner_roster_id NVARCHAR(100) NULL,      -- private: the roster that limits the plan to the channel's people
+    channel_site_id NVARCHAR(200) NULL,        -- private: the channel's own SharePoint site
+    folder_path NVARCHAR(400) NULL,            -- the channel's files folder
     intake_address NVARCHAR(320) NULL,         -- e.g. miles-intake+unicorn@contoso.com
     product_tags NVARCHAR(400) NULL,           -- comma list, used to find lessons
     customer_terms NVARCHAR(MAX) NULL,         -- JSON array of terms to redact
@@ -25,7 +28,8 @@ CREATE TABLE project (
     CONSTRAINT pk_project PRIMARY KEY (project_id),
     -- Draft: the kickoff form was sent, nothing created yet. Active: kickoff applied.
     CONSTRAINT ck_project_status CHECK (status IN ('Draft', 'Active', 'Closed')),
-    CONSTRAINT ck_project_channel_type CHECK (channel_type IS NULL OR channel_type IN ('standard', 'private'))
+    CONSTRAINT ck_project_channel_type CHECK (channel_type IS NULL OR channel_type IN ('standard', 'private')),
+    CONSTRAINT ck_project_posts_to CHECK (posts_to IS NULL OR posts_to IN ('channel', 'personal'))
 );
 
 CREATE UNIQUE INDEX ux_project_intake
@@ -36,6 +40,23 @@ CREATE UNIQUE INDEX ux_project_intake
 CREATE UNIQUE INDEX ux_project_channel
     ON project (channel_id)
     WHERE channel_id IS NOT NULL;
+
+-- Kickoff finish stage (002, FR-KO-018): file steps that run after the project is Active
+-- and are retried by planner-sync. One row per kicked-off project.
+CREATE TABLE kickoff_finish (
+    project_id NVARCHAR(40) NOT NULL,
+    cr_id INT NOT NULL,                        -- the applied Kickoff proposal
+    steps_left NVARCHAR(200) NOT NULL,         -- JSON array, e.g. ["grant_site_access","create_folders"]
+    status NVARCHAR(12) NOT NULL CONSTRAINT df_kickoff_finish_status DEFAULT 'Open',
+    started_at DATETIME2 NOT NULL CONSTRAINT df_kickoff_finish_started DEFAULT SYSUTCDATETIME(),
+    last_try_at DATETIME2 NULL,
+    tries INT NOT NULL CONSTRAINT df_kickoff_finish_tries DEFAULT 0,
+    last_error NVARCHAR(400) NULL,
+    CONSTRAINT pk_kickoff_finish PRIMARY KEY (project_id),
+    CONSTRAINT fk_kickoff_finish_project FOREIGN KEY (project_id) REFERENCES project (project_id),
+    -- Open: retrying. Done: files ready. HandedToPM: stopped after 24 hours, PM told.
+    CONSTRAINT ck_kickoff_finish_status CHECK (status IN ('Open', 'Done', 'HandedToPM'))
+);
 
 CREATE TABLE project_role (
     project_id NVARCHAR(40) NOT NULL,

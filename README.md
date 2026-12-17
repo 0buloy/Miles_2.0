@@ -7,7 +7,7 @@ decision, prerequisite, risk or lesson behind each task. With those links Miles 
 | Ask Miles | You get | Spec |
 |---|---|---|
 | "The customer wants SSO for contractors too. What does that affect?" (or forward the email) | The matched requirement, the traced impact with sources and gaps, and one proposal to approve | [001](specs/001-change-impact/spec.md) |
-| "@Miles kick off a new project" | A kickoff form ([template](docs/kickoff-template.md)); after one Approve, the project's own channel, Planner plan with dated tasks, linked requirements, prerequisites and risks (with lessons from past projects), folders, roles and project email | [002](specs/002-kickoff/spec.md) |
+| "@Miles kick off a new project" | A kickoff form ([template](docs/kickoff-template.md)); after one Approve, the project's own private channel, a Planner plan only its people can open, with dated tasks, linked requirements, prerequisites and risks (with lessons from past projects), folders, roles and project email | [002](specs/002-kickoff/spec.md) |
 | "Are we ready for UAT?" | Red / Amber / Green, computed in code, with the reasons and fixes to approve | [003](specs/003-milestone-readiness/spec.md) |
 | "@Miles capture the decisions from this channel" | Decision records linked to what they affect, proposed to the PM | [004](specs/004-decision-capture/spec.md) |
 | *(weekly, opt-in)* | A digest of Planner tasks with no *why*, with suggested links | [005](specs/005-unlinked-digest/spec.md) |
@@ -29,6 +29,7 @@ Teams ──► Miles service (Python, App Service) ──► Foundry agent "mil
             ├─► Azure AI Search (project content, records, lessons)
             └─► Microsoft Graph (Planner, intake mailbox, channel messages, project sites)
 Scheduler Logic Apps ──► POST /api/jobs/{intake-poll | planner-sync | ingest | digest | expire}
+Site-grant Logic App  ◄── the service, once per private project channel (grants Miles that one site)
 ```
 
 Why this shape (and what changed from the v0.6 brief): [docs/CONCEPT-REVIEW.md](docs/CONCEPT-REVIEW.md).

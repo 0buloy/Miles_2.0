@@ -55,9 +55,10 @@ class Settings:
     intake_mailbox: str
     job_caller_object_id: str            # the scheduler Logic Apps' managed identity
     job_audience: str = ""              # audience of the scheduler's token (api://<bot app id>)
-    delivery_team_id: str = ""          # the Team where Miles creates one channel per project (002)
     pm_group_id: str = ""               # Entra group whose members may start projects (002)
-    default_channel_type: str = "private"  # kickoff form default; "standard" if private channels are not set up (R-17)
+    allow_private_channels: bool = False   # offer a private project channel on the kickoff form (002, R-17)
+    project_channel_name: str = "Delivery"  # the channel Miles creates in each project's team
+    team_alias_prefix: str = "proj-"       # each project team's mail alias is <prefix><project id>
     site_grant_url: str = ""            # site-grant workflow for private channel sites (002, FR-KO-020)
     site_grant_caller_client_id: str = ""  # managed identity the service uses to call it
     appinsights_connection_string: str | None = None
@@ -81,9 +82,10 @@ class Settings:
             intake_mailbox=_req(env, "MILES_INTAKE_MAILBOX"),
             job_caller_object_id=_req(env, "MILES_JOB_CALLER_OBJECT_ID"),
             job_audience=env.get("MILES_JOB_AUDIENCE", ""),
-            delivery_team_id=env.get("MILES_DELIVERY_TEAM_ID", ""),
             pm_group_id=env.get("MILES_PM_GROUP_ID", ""),
-            default_channel_type=env.get("MILES_DEFAULT_CHANNEL_TYPE", "private"),
+            allow_private_channels=env.get("MILES_ALLOW_PRIVATE_CHANNELS", "false").strip().lower() == "true",
+            project_channel_name=env.get("MILES_PROJECT_CHANNEL_NAME", "Delivery"),
+            team_alias_prefix=env.get("MILES_TEAM_ALIAS_PREFIX", "proj-"),
             site_grant_url=env.get("MILES_SITE_GRANT_URL", ""),
             site_grant_caller_client_id=env.get("MILES_SITE_GRANT_CALLER_CLIENT_ID", ""),
             appinsights_connection_string=env.get("APPLICATIONINSIGHTS_CONNECTION_STRING") or None,

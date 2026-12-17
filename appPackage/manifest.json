@@ -29,7 +29,7 @@
         "personal",
         "team"
       ],
-      "supportsFiles": false,
+      "supportsFiles": true,
       "isNotificationOnly": false,
       "commandLists": [
         {
@@ -39,7 +39,7 @@
           "commands": [
             {
               "title": "Kick off a new project",
-              "description": "Miles sends the kickoff form, then creates the channel, plan, tasks and folders when you approve."
+              "description": "Send the proposal and BOM here; Miles sends the form, then creates the project team, plan, tasks and folders."
             },
             {
               "title": "What does this affect?",
@@ -70,7 +70,7 @@
             },
             {
               "title": "kick off a new project",
-              "description": "Kickoff form, then a new channel with plan, tasks and folders on approval."
+              "description": "Kickoff form, then a new project team with plan, tasks and folders on approval."
             },
             {
               "title": "close out",

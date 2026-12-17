@@ -9,15 +9,17 @@
 CREATE TABLE project (
     project_id NVARCHAR(40) NOT NULL,          -- slug, e.g. 'phoenix'
     name NVARCHAR(200) NOT NULL,
-    m365_group_id UNIQUEIDENTIFIER NULL,       -- the delivery Team's aadGroupId (shared by projects)
-    channel_id NVARCHAR(200) NULL,             -- the project's own channel in that Team (002)
-    channel_name NVARCHAR(50) NULL,
-    channel_type NVARCHAR(10) NULL,            -- private (default) | standard
-    posts_to NVARCHAR(10) NULL,                -- channel | personal (Miles not allowed in the private channel, R-17)
-    planner_plan_id NVARCHAR(100) NULL,        -- one plan per project
-    planner_roster_id NVARCHAR(100) NULL,      -- private: the roster that limits the plan to the channel's people
-    channel_site_id NVARCHAR(200) NULL,        -- private: the channel's own SharePoint site
-    folder_path NVARCHAR(400) NULL,            -- the channel's files folder
+    m365_group_id UNIQUEIDENTIFIER NULL,       -- the project's own team (its group ID = team ID), 002
+    team_name NVARCHAR(50) NULL,
+    team_alias NVARCHAR(64) NULL,              -- the group's mail nickname, e.g. proj-unicorn
+    channel_id NVARCHAR(200) NULL,             -- the project channel in that team (002)
+    channel_name NVARCHAR(50) NULL,            -- e.g. Delivery
+    channel_type NVARCHAR(10) NULL,            -- standard (default) | private (opt-in)
+    posts_to NVARCHAR(10) NULL,                -- channel | personal (Miles not allowed in a private channel, R-17)
+    planner_plan_id NVARCHAR(100) NULL,        -- one plan per project, owned by the team's group
+    team_site_id NVARCHAR(200) NULL,           -- the team's SharePoint site (granted to Miles at the finish stage)
+    channel_site_id NVARCHAR(200) NULL,        -- private channel only: its own SharePoint site
+    folder_path NVARCHAR(400) NULL,            -- the project channel's files folder
     intake_address NVARCHAR(320) NULL,         -- e.g. miles-intake+unicorn@contoso.com
     product_tags NVARCHAR(400) NULL,           -- comma list, used to find lessons
     customer_terms NVARCHAR(MAX) NULL,         -- JSON array of terms to redact
@@ -36,10 +38,32 @@ CREATE UNIQUE INDEX ux_project_intake
     ON project (intake_address)
     WHERE intake_address IS NOT NULL;
 
--- Channel -> project mapping (FR-PLT-003): one project per channel.
+-- Team -> project mapping (FR-PLT-003): one project per team, one project channel per team.
+CREATE UNIQUE INDEX ux_project_group
+    ON project (m365_group_id)
+    WHERE m365_group_id IS NOT NULL;
+
 CREATE UNIQUE INDEX ux_project_channel
     ON project (channel_id)
     WHERE channel_id IS NOT NULL;
+
+-- Documents the PM sent Miles in personal chat for a kickoff (002, FR-KO-021). Staged here
+-- until they are filed in the new team's channel, then deleted; deleted with an expired draft.
+CREATE TABLE kickoff_document (
+    document_id INT IDENTITY (1, 1) NOT NULL,
+    pm_oid UNIQUEIDENTIFIER NOT NULL,          -- who sent it; only their kickoff can use it
+    project_id NVARCHAR(40) NULL,              -- set when a kickoff form names it
+    file_name NVARCHAR(255) NOT NULL,
+    content VARBINARY(MAX) NOT NULL,           -- at most 25 MB
+    sha256 CHAR(64) NOT NULL,
+    received_at DATETIME2 NOT NULL CONSTRAINT df_kickoff_document_received DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT pk_kickoff_document PRIMARY KEY (document_id),
+    CONSTRAINT fk_kickoff_document_project FOREIGN KEY (project_id) REFERENCES project (project_id),
+    CONSTRAINT ck_kickoff_document_size CHECK (DATALENGTH(content) <= 26214400)
+);
+
+CREATE INDEX ix_kickoff_document_pm
+    ON kickoff_document (pm_oid, received_at);
 
 -- Kickoff finish stage (002, FR-KO-018): file steps that run after the project is Active
 -- and are retried by planner-sync. One row per kicked-off project.

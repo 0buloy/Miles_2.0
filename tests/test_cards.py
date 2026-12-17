@@ -63,15 +63,17 @@ SAMPLES = {
                      "info": [{"text": "TSK-007 completed."}]},
     "kickoff_form": {"form_id": "f1", "prefill_note": "Prefilled from your template.", "errors": [{"text": "Customer name is required."}],
                      "project_name": "Project Unicorn", "customer_name": "", "start_date": "2027-01-11", "go_live_date": "2027-04-02",
-                     "products": "entra-id,intune", "proposal": "Kickoff/Unicorn proposal.docx", "bom": "", "deputy": "",
-                     "members": "", "phase_leads": "", "other_customer_terms": "", "channel_type": "private",
+                     "products": "entra-id,intune", "proposal": "Unicorn proposal.docx", "bom": "", "deputy": "",
+                     "attached_files": [{"name": "Unicorn proposal.docx"}, {"name": "Unicorn BOM.xlsx"}], "allow_private": "false",
+                     "members": "", "phase_leads": "", "other_customer_terms": "", "channel_type": "standard",
                      "weekly_link_check": "true", "change_alerts": "true", "notes": ""},
-    "kickoff_review": {"project_name": "Project Unicorn", "cr_code": "CR-001", "idempotency_key": "k", "channel_name": "Project Unicorn",
-                       "channel_type": "private", "plan_name": "Project Unicorn", "start_date": "2027-01-11",
+    "kickoff_review": {"project_name": "Project Unicorn", "cr_code": "CR-001", "idempotency_key": "k",
+                       "team_name": "Project Unicorn", "team_alias": "proj-unicorn", "channel_name": "Delivery",
+                       "channel_type": "standard", "plan_name": "Project Unicorn", "start_date": "2027-01-11",
                        "go_live_date": "2027-04-02", "people_summary": "Dana (PM), 1 member",
                        "intake_address": "miles-intake+unicorn@contoso.example", "details_url": "https://example.invalid/d",
-                       "steps": [{"number": 1, "detail": "Add you and 1 people named on the form to the delivery team"},
-                                 {"number": 2, "detail": "Private channel 'Project Unicorn': you as owner, 1 members"}],
+                       "steps": [{"number": 1, "detail": "Private team 'Project Unicorn' (proj-unicorn): you as owner, 1 members"},
+                                 {"number": 2, "detail": "Standard channel 'Delivery' for the whole project team"}],
                        "finish_steps": [{"number": 14, "detail": "Folders: 01 Proposal, 02 Design"}],
                        "sections": [{"key": "requirements", "label": "Requirements", "count": 5}],
                        "milestones": [{"code": "new:9", "name": "Design sign-off", "due": "2027-01-29"}],
@@ -126,12 +128,17 @@ def test_kickoff_form_keeps_people_picker_and_prefill(contracts_dir):
 def test_kickoff_review_lists_finish_steps_only_when_there_are_some(contracts_dir):
     text = json.dumps(render(load_template(contracts_dir, "kickoff_review"), SAMPLES["kickoff_review"]))
     assert "Then, within about an hour" in text and "14. Folders" in text
-    assert "Project Unicorn (private)" in text
+    assert "Project Unicorn (proj-unicorn, private)" in text and "Delivery (standard)" in text
     none = dict(SAMPLES["kickoff_review"], finish_steps=[])
     assert "Then, within about an hour" not in json.dumps(render(load_template(contracts_dir, "kickoff_review"), none))
 
 
-def test_kickoff_form_offers_private_first(contracts_dir):
+def test_kickoff_form_documents_and_private_option(contracts_dir):
     card = render(load_template(contracts_dir, "kickoff_form"), SAMPLES["kickoff_form"])
-    choice = next(i for i in card["body"] if i.get("id") == "channel_type")
-    assert [c["value"] for c in choice["choices"]] == ["private", "standard"] and choice["value"] == "private"
+    inputs = {i["id"]: i for i in card["body"] if i.get("type", "").startswith("Input.")}
+    assert [c["value"] for c in inputs["proposal"]["choices"]] == ["Unicorn proposal.docx", "Unicorn BOM.xlsx"]
+    assert "channel_type" not in inputs                        # private channels not turned on
+    assert "refreshKickoffForm" in [a.get("verb") for a in card["actions"]]
+    allowed = render(load_template(contracts_dir, "kickoff_form"), dict(SAMPLES["kickoff_form"], allow_private="true"))
+    choice = next(i for i in allowed["body"] if i.get("id") == "channel_type")
+    assert [c["value"] for c in choice["choices"]] == ["standard", "private"] and choice["value"] == "standard"

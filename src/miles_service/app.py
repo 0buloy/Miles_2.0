@@ -45,7 +45,9 @@ async def on_message(context: TurnContext, state: TurnState) -> None:
 
     1. caller = identity.caller_from_activity(context.activity, SETTINGS.tenant_id, roles_from_sql)
     2. Channels and group chats: ignore unless Miles is @mentioned (FR-PLT-011).
-    3. Resolve the project (channel -> team's group ID; chat -> caller's projects; else picker card).
+       Personal chat: files the PM sends (supportsFiles) are staged in kickoff_document for
+       that PM only, to be named on the kickoff form (002, FR-KO-021, T218).
+    3. Resolve the project (channel -> its project team's group ID; chat -> caller's projects; else picker card).
     4. Kickoff / decision-capture requests get their untrusted inputs attached (002, 004).
     5. AgentRunner.run(TurnInput(...)), then send cards.answer_card(...) or the match / proposal card.
     """
@@ -72,8 +74,9 @@ async def on_other_verbs(context: TurnContext, state: TurnState, data: Any) -> A
     proposeDigestLinks (FR-DIG-004), digestOptOut (FR-DIG-007), checkReadiness and
     proposeUnlink (FR-ALR-006, FR-ALR-009), muteAlerts / alertsOptIn / alertsOptOut
     (FR-ALR-008), submitKickoffForm / editKickoffForm / cancelKickoff (FR-KO-010, FR-KO-011),
+    refreshKickoffForm (lists newly sent documents, keeps the values; FR-KO-021),
     refresh* (R-08 approver view)."""
-    raise NotImplementedError("T102, T008, T504, T506, T804, T805, T210, T211")
+    raise NotImplementedError("T102, T008, T504, T506, T804, T805, T210, T211, T218")
 
 
 @jwt_authorization_decorator  # Bot Framework token check for /api/messages only

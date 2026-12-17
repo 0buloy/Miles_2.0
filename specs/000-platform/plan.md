@@ -94,19 +94,19 @@ renders the structured answer as an Adaptive Card. Writes happen only in
 
 | Permission | Type | Why | Scope limit |
 |---|---|---|---|
-| `Tasks.ReadWrite.All` | Application | Read plan tasks; create plans and rosters (kickoff), buckets and tasks; write the *Why* note | **R-02**, **R-17**: confirm Planner app-only support, including rosters, in the tenant; fallback is delegated via the protected account from the brief |
+| `Tasks.ReadWrite.All` | Application | Read plan tasks; create plans (kickoff), buckets and tasks; write the *Why* note | **R-02**, **R-17**: confirm Planner app-only support in the tenant; fallback is delegated via the protected account from the brief |
 | `GroupMember.Read.All` | Application | Check who may start projects (`MILES_PM_GROUP_ID`) | read only |
-| `Channel.Create` | Application | Create each project's channel at kickoff (`002`) | used only by `approvals.apply()` for an approved Kickoff |
-| `Channel.Delete.All` | Application | Undo a failed kickoff | only for channels recorded in that kickoff's progress |
+| `Group.Create` | Application | Create each project's Microsoft 365 group at kickoff (`002`), with Miles as an owner | Miles can update and delete only the groups it owns (R-17 [VERIFY]); used only by `approvals.apply()` for an approved Kickoff and its rollback |
+| `Team.Create` | Application | Turn the new group into the project's team | kickoff only |
+| `Channel.Create` | Application | Create the project channel in the new team | kickoff only |
 | `TeamsTab.Create` | Application | Add the project's plan as a tab in its channel | kickoff only |
-| `TeamsAppInstallation.ReadWriteForTeam.All` | Application | Make Miles available in a new private channel (R-17 [VERIFY]: the exact permission depends on how Teams exposes apps in private channels) | kickoff only; Miles's own app only |
-| `TeamMember.ReadWrite.All` | Application | Add the people the PM named to the delivery team (and remove them if a kickoff fails) | kickoff only; people come only from the PM's form |
-| `ChannelMember.ReadWrite.All` | Application | Add the form's people to a private project channel (the default) | kickoff only; people come only from the PM's form |
+| `TeamsAppInstallation.ReadWriteForTeam.All` | Application | Install Miles in each new project team, with its RSC permission consented (and, if turned on, make it available in a private channel; R-17 [VERIFY]) | kickoff only; Miles's own app only |
+| `ChannelMember.ReadWrite.All` | Application | Only if private channels are turned on: add the form's people to a private project channel | kickoff only; people come only from the PM's form |
 | `Channel.ReadBasic.All` | Application | Find a channel's files folder for the finish stage | read only |
-| `Sites.Selected` | Application | Read project files for ingestion; create the project folders and file the documents | `write` granted on the **delivery team's site**, and on each private project channel's own site by the site-grant workflow |
-| `Sites.FullControl.All`, `Channel.ReadBasic.All` | Application, **site-grant workflow identity only** (not Miles) | Grant Miles `write` on one private channel's site | the workflow takes only a channel ID of the delivery team and grants only the Miles app (002 plan, FR-KO-020, CHK-25) |
+| `Sites.Selected` | Application | Read project files for ingestion; create the project folders and file the documents | `write` granted on each **project team's site** (and a private channel's site) by the site-grant workflow, one new team at a time |
+| `Sites.FullControl.All`, `Group.Read.All`, `Channel.ReadBasic.All` | Application, **site-grant workflow identity only** (not Miles) | Grant Miles `write` on a new project team's site | only teams Miles owns, with the project alias prefix, less than 2 days old; grants only the Miles app (002 plan, FR-KO-020, CHK-25) |
 | `Mail.ReadWrite` | Application | Read the intake mailbox; move processed mail | Exchange **RBAC for Applications** scoped to the intake mailbox only (R-03) |
-| `ChannelMessage.Read.Group` | Teams RSC (manifest) | Decision capture reads channel messages | only teams where Miles is installed |
+| `ChannelMessage.Read.Group` | Teams RSC (manifest) | Decision capture reads channel messages | only project teams, where Miles is installed at kickoff |
 | Bot Service | – | Send messages and cards | single-tenant bot |
 
 Agent admins (builders) get Azure RBAC on the resource group and Foundry project only.

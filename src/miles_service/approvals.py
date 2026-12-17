@@ -90,9 +90,10 @@ async def apply(caller: Caller, cr_code: str, idempotency_key: str, decision_not
       7. For LessonDraft: redact the lessons again, set the ones the PM ticked to Approved
          (approved_by_oid, approved_at) and push them to miles-lessons; set the unticked
          ones to Rejected (007, FR-CLO-005).
-      8. For Kickoff: run the apply-stage steps of workspace_plan in order (kickoff.py),
-         undo with kickoff.undo_order() on failure (FR-KO-015), and on success insert a
-         kickoff_finish row with the finish-stage steps (FR-KO-018).
+      8. For Kickoff: run the apply-stage steps of workspace_plan in order (kickoff.py);
+         on failure undo with kickoff.undo_order(), which for a new project is one call,
+         delete the team (FR-KO-015); on success insert a kickoff_finish row with the
+         finish-stage steps (FR-KO-018).
     """
     raise NotImplementedError("T014: approvals.apply")
 

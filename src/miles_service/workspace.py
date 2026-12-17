@@ -5,10 +5,12 @@ kickoff.workspace_steps(), and from the planner-sync job for the "finish" steps.
 method returns the ID of what it created so apply() can record it and undo it if a later
 step fails (FR-KO-015).
 
-Private channels (the default) differ in four places, all [VERIFY] in R-17: members must
-be team members first; Miles must be added to the channel to post and hear @Miles; the
-plan is shared through a Planner roster, not the team's group; and the channel's files
-live on their own site, which Miles can only reach after the site-grant workflow runs.
+Every project gets its own team. Miles creates the team's Microsoft 365 group itself (with
+`Group.Create`, listing its own service principal as an owner), so it can later delete only
+the groups it owns, and turns the group into a team. The plan belongs to that group, so it
+is visible only to the project's people, and deleting the team removes everything Miles
+created. The new team's files site needs a grant before Miles can write to it: the
+site-grant workflow does that (FR-KO-020). Points marked [VERIFY] are day-1 checks (R-17).
 """
 
 from __future__ import annotations
@@ -19,63 +21,61 @@ from datetime import date
 class WorkspaceClient:
     """Thin wrapper over msgraph-sdk with the app identity. Task T213."""
 
+    # ---------- Team ----------
+
+    async def alias_taken(self, alias: str) -> bool:
+        """GET /groups?$filter=mailNickname eq '<alias>' (also checks deleted groups, which keep
+        their alias for 30 days)."""
+        raise NotImplementedError("T213: check the team alias")
+
+    async def create_team(self, display_name: str, alias: str, description: str, owner_oids: list[str],
+                          member_oids: list[str]) -> str:
+        """1. POST /groups: Microsoft 365 group, visibility Private, the alias, the PM and deputy
+        and Miles's service principal as owners, the members (Group.Create; Miles can then
+        manage and delete only groups it owns [VERIFY]).
+        2. POST /teams with group@odata.bind and the standard template (Team.Create); poll the
+        returned teamsAsyncOperation until it succeeds (usually under a minute).
+        Returns the group ID, which is also the team ID."""
+        raise NotImplementedError("T213: create the project team")
+
+    async def delete_team(self, group_id: str) -> None:
+        """Rollback: DELETE /groups/{id}, for a group Miles owns. The channels, plan, tasks and
+        files go with it. The group stays in the recycle bin for 30 days with its alias."""
+        raise NotImplementedError("T213: delete the project team (rollback)")
+
+    async def install_miles(self, team_id: str, teams_app_id: str, rsc_permissions: list[str]) -> None:
+        """POST /teams/{id}/installedApps with the Miles app and consentedPermissionSet for its RSC
+        permission, so @Miles and decision capture work in the team [VERIFY]."""
+        raise NotImplementedError("T213: install Miles in the team")
+
+    # ---------- Channel ----------
+
     async def create_channel(self, team_id: str, name: str, description: str, channel_type: str,
                              owner_oids: list[str], member_oids: list[str]) -> str:
-        """POST /teams/{team_id}/channels. Private: membershipType 'private' with the PM (and
-        the deputy) as owners and the members in the same request; app-only calls must name
-        at least one owner (R-17)."""
-        raise NotImplementedError("T213: create channel")
+        """POST /teams/{id}/channels. Standard (default): no members needed, the whole project team
+        sees it. Private (opt-in): membershipType 'private' with the PM (and deputy) as owners
+        and the members in the same request; they must already be team members."""
+        raise NotImplementedError("T213: create the project channel")
 
     async def add_app_to_channel(self, team_id: str, channel_id: str, teams_app_id: str) -> None:
-        """Make Miles available in a private channel so it can post and receive @Miles
-        (Teams 'apps in private channels'; R-17 [VERIFY]). If the tenant does not have it
-        yet, apply() records the fallback: posts go to the PM's personal chat."""
+        """Private channel only: make Miles available in it (Teams 'apps in private channels';
+        R-17 [VERIFY]). If the tenant does not allow it, apply() records the fallback: posts go
+        to the PM's personal chat."""
         raise NotImplementedError("T213: add Miles to the private channel")
 
-    async def delete_channel(self, team_id: str, channel_id: str) -> None:
-        raise NotImplementedError("T213: delete channel (rollback)")
-
-    async def add_team_members(self, team_id: str, user_ids: list[str]) -> list[str]:
-        """Add people not yet in the team; returns those Miles added (only they are removed on rollback)."""
-        raise NotImplementedError("T213: add team members")
-
-    async def add_channel_members(self, team_id: str, channel_id: str, user_ids: list[str]) -> None:
-        raise NotImplementedError("T213: add private channel members")
-
-    async def remove_team_members(self, team_id: str, user_ids: list[str]) -> None:
-        raise NotImplementedError("T213: remove members Miles added (rollback)")
+    # ---------- Plan ----------
 
     async def create_plan(self, group_id: str, title: str) -> str:
-        """Standard channel: POST /planner/plans with the delivery team's group as container."""
+        """POST /planner/plans with the project team's group as container."""
         raise NotImplementedError("T213: create plan")
 
-    async def create_roster_plan(self, title: str, member_oids: list[str]) -> tuple[str, str]:
-        """Private channel: POST /planner/rosters, add the channel's people, then a plan with
-        the roster as container, so only they can open it (beta; R-17 [VERIFY]). Returns
-        (roster_id, plan_id). Fallback: create_plan on the group, with a review-card warning."""
-        raise NotImplementedError("T213: create roster plan")
-
-    async def delete_roster(self, roster_id: str) -> None:
-        raise NotImplementedError("T213: delete roster and its plan (rollback)")
-
     async def delete_plan(self, plan_id: str) -> None:
-        raise NotImplementedError("T213: delete plan (rollback)")
+        raise NotImplementedError("T213: delete plan (rollback for a reused team)")
 
     async def add_planner_tab(self, team_id: str, channel_id: str, plan_id: str, title: str) -> str:
-        """Planner tab; where Teams has no Planner tab for private channels, a website tab
-        that opens the plan (R-17)."""
-        raise NotImplementedError("T213: pin Planner tab")
-
-    async def channel_files_folder(self, team_id: str, channel_id: str) -> tuple[str, str] | None:
-        """GET /teams/{id}/channels/{id}/filesFolder -> (drive_id, folder_item_id), or None while
-        Teams is still setting up a private channel's site (404) or Miles has no access yet."""
-        raise NotImplementedError("T213: find the channel's files folder")
-
-    async def request_site_grant(self, channel_id: str) -> None:
-        """Ask the site-grant workflow to give Miles write on this channel's own site. It takes
-        only a channel ID, checks the channel is in the delivery team, finds the site itself
-        and grants only Miles (infra/main.bicep, R-17). Miles never holds Sites.FullControl.All."""
-        raise NotImplementedError("T213: request the private channel site grant")
+        """Planner tab in the project channel; in a private channel, if Teams has no Planner tab
+        there, a website tab that opens the plan (R-17)."""
+        raise NotImplementedError("T213: add Planner tab")
 
     async def create_bucket(self, plan_id: str, name: str, order_hint: str) -> str:
         raise NotImplementedError("T213: create bucket")
@@ -85,14 +85,27 @@ class WorkspaceClient:
         """Kickoff only: the one time Miles sets dates and an assignee (Constitution I, 1.3.0)."""
         raise NotImplementedError("T213: create task with first dates")
 
+    async def delete_task(self, task_id: str, etag: str) -> None:
+        raise NotImplementedError("T213: delete a task Miles created (rollback for a reused plan)")
+
+    # ---------- Files (finish stage) ----------
+
+    async def request_site_grant(self, team_id: str, channel_id: str | None = None) -> None:
+        """Ask the site-grant workflow to give Miles write on the new team's site (and on a
+        private channel's own site). It takes only these IDs, checks Miles owns the team and
+        that it is less than 2 days old, finds the sites itself and grants only Miles
+        (infra/main.bicep, FR-KO-020). Miles never holds Sites.FullControl.All."""
+        raise NotImplementedError("T213: request the site grant")
+
+    async def channel_files_folder(self, team_id: str, channel_id: str) -> tuple[str, str] | None:
+        """GET /teams/{id}/channels/{id}/filesFolder -> (drive_id, folder_item_id), or None while
+        Teams is still setting up the site (404) or Miles has no access yet."""
+        raise NotImplementedError("T213: find the channel's files folder")
+
     async def create_folder(self, drive_id: str, parent_item_id: str, name: str) -> str:
         raise NotImplementedError("T213: create folder")
 
-    async def copy_file(self, drive_id: str, item_id: str, target_folder_id: str) -> str:
-        raise NotImplementedError("T213: copy proposal / BOM")
-
-    async def delete_item(self, drive_id: str, item_id: str) -> None:
-        """Private channels: remove the proposal and BOM from the shared Kickoff folder once the
-        copies are in the channel (shown on the review card before Approve). Goes to the site's
-        recycle bin."""
-        raise NotImplementedError("T213: delete an item")
+    async def upload_file(self, drive_id: str, folder_item_id: str, file_name: str, content: bytes) -> str:
+        """PUT …/{folder}:/{name}:/content (or an upload session over 4 MB): file a document the
+        PM sent in chat, from kickoff_document, then delete the staged copy (FR-KO-021)."""
+        raise NotImplementedError("T213: file the proposal / BOM")

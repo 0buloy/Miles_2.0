@@ -117,19 +117,24 @@ no Graph 429 errors; at most 3 alert cards per project per working day.
 **unit** · Kickoff (`tests/test_kickoff.py`): the form's required fields and per-field
 errors; the pasted template prefills only known fields; project id and channel name are
 valid and unique; the plus address; phase dates from the proposal's weeks, the even split
-and the past-go-live warning; private by default, standard still offered; the workspace
-step order (people join the team before a private channel is created); undo order newest
-first, apply stage only; finish steps retried, then handed to the PM after a day; an
-existing channel and plan are reused.
+and the past-go-live warning; team name and alias (next number when taken); standard
+channel by default, private only where turned on; documents must have been sent in chat;
+the workspace step order (team first); a failed kickoff is undone by deleting the team;
+finish steps retried, then handed to the PM after a day; an existing team, channel and
+plan are reused, and only Miles's tasks are undone there.
 
 
 ### CHK-24
-**integration** · Private project channel (rehearsal tenant, R-17): after a kickoff, a
-delivery-team member who is not on the form cannot see the channel, open its files, or
-open the plan; the PM, deputy and members can; @Miles in the channel reaches Miles.
+**integration** · Project team privacy (rehearsal tenant, R-17): after a kickoff, a
+colleague who is not in the project's team cannot find or open the team, its channel,
+its files or its plan; the PM, deputy and members can; @Miles in the project channel
+reaches Miles. With private channels turned on: a person added to the team later does
+not see the private channel.
 
 ### CHK-25
 **integration** · Site-grant workflow (`infra/main.bicep`): it accepts calls only from
-the Miles service identity; it refuses a channel that is not in the delivery team and a
-standard channel; it grants `write` to the Miles app only, on the channel's own site, and
-the grant is visible in `GET /sites/{id}/permissions`.
+the Miles service's caller identity; it refuses a team Miles does not own, a team whose
+alias lacks the project prefix, and a team older than 2 days; it grants `write` to the
+Miles app only, on the team's site (and a private channel's site), and the grant is
+visible in `GET /sites/{id}/permissions`. Miles's own identity cannot delete a team it
+did not create.

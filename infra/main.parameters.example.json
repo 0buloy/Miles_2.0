@@ -34,14 +34,17 @@
     "intakeMailbox": {
       "value": "miles-intake@contoso.example"
     },
-    "deliveryTeamId": {
-      "value": ""
-    },
     "pmGroupId": {
       "value": "00000000-0000-0000-0000-000000000000"
     },
-    "defaultChannelType": {
-      "value": "private"
+    "allowPrivateChannels": {
+      "value": false
+    },
+    "projectChannelName": {
+      "value": "Delivery"
+    },
+    "teamAliasPrefix": {
+      "value": "proj-"
     },
     "sqlAdminGroupName": {
       "value": "sg-miles-sql-admins"

@@ -134,21 +134,42 @@
       "wrap": true
     },
     {
-      "type": "Input.Text",
-      "id": "proposal",
-      "label": "Proposal document * (file in the delivery team's Kickoff folder, or a link)",
-      "value": "${proposal}",
-      "isRequired": true,
-      "errorMessage": "Proposal document * (file in the delivery team's Kickoff folder, or a link) is required.",
-      "placeholder": "Kickoff/Unicorn proposal.docx"
+      "type": "TextBlock",
+      "wrap": true,
+      "isSubtle": true,
+      "spacing": "None",
+      "text": "Send the proposal and BOM to Miles in this chat (drag them in), then tap Refresh. They stay private to you until Miles files them in the new team."
     },
     {
-      "type": "Input.Text",
+      "type": "Input.ChoiceSet",
+      "id": "proposal",
+      "label": "Proposal document *",
+      "style": "compact",
+      "value": "${proposal}",
+      "isRequired": true,
+      "errorMessage": "Send the proposal to Miles in this chat, then tap Refresh.",
+      "choices": [
+        {
+          "$data": "${attached_files}",
+          "title": "${name}",
+          "value": "${name}"
+        }
+      ]
+    },
+    {
+      "type": "Input.ChoiceSet",
       "id": "bom",
       "label": "BOM document (optional)",
+      "style": "compact",
       "value": "${bom}",
       "isRequired": false,
-      "placeholder": "Kickoff/Unicorn BOM.xlsx"
+      "choices": [
+        {
+          "$data": "${attached_files}",
+          "title": "${name}",
+          "value": "${name}"
+        }
+      ]
     },
     {
       "type": "TextBlock",
@@ -159,7 +180,7 @@
     },
     {
       "type": "TextBlock",
-      "text": "You will be the PM. Only the people you name here are added to the project.",
+      "text": "You will be the PM. Miles creates a private team for the project with only you and the people you name here.",
       "isSubtle": true,
       "wrap": true,
       "spacing": "None"
@@ -216,19 +237,20 @@
     {
       "type": "Input.ChoiceSet",
       "id": "channel_type",
-      "label": "Channel type (private unless you choose standard)",
+      "label": "Project channel",
       "style": "compact",
       "value": "${channel_type}",
       "choices": [
         {
-          "title": "Private: only you, the deputy and the members above see the channel, its files and its plan",
-          "value": "private"
+          "title": "Standard: everyone in the project team sees it",
+          "value": "standard"
         },
         {
-          "title": "Standard: everyone in the delivery team can see it",
-          "value": "standard"
+          "title": "Private: only you, the deputy and the members above (not other people added to the team later)",
+          "value": "private"
         }
-      ]
+      ],
+      "$when": "${allow_private == 'true'}"
     },
     {
       "type": "Input.Toggle",
@@ -263,6 +285,14 @@
       "title": "Draft the kickoff",
       "style": "positive",
       "verb": "submitKickoffForm",
+      "data": {
+        "form_id": "${form_id}"
+      }
+    },
+    {
+      "type": "Action.Execute",
+      "title": "Refresh",
+      "verb": "refreshKickoffForm",
       "data": {
         "form_id": "${form_id}"
       }

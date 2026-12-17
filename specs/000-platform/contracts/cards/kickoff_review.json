@@ -21,6 +21,10 @@
       "type": "FactSet",
       "facts": [
         {
+          "title": "Team",
+          "value": "${team_name} (${team_alias}, private)"
+        },
+        {
           "title": "Channel",
           "value": "${channel_name} (${channel_type})"
         },
@@ -62,7 +66,7 @@
       "items": [
         {
           "type": "TextBlock",
-          "text": "Then, within about an hour (Teams sets up the channel's files in the background)",
+          "text": "Then, within about an hour (Teams sets up the new team's files in the background)",
           "weight": "Bolder",
           "spacing": "Medium",
           "wrap": true

@@ -27,8 +27,8 @@ This creates the resource group with: Foundry account + project + model deployme
 Service plan + web app (managed identity), Azure SQL (Entra-only), Azure AI Search, Key
 Vault, Application Insights, and the scheduler identity. Run it a **second time** after
 step 3.1 with `botAppId` set: that adds the Bot Service registration, its Teams channel and
-one small scheduler Logic App per job (each only calls `POST /api/jobs/{name}`). With
-`deliveryTeamId` set it also adds the **site-grant** Logic App (§3.7).
+one small scheduler Logic App per job (each only calls `POST /api/jobs/{name}`), and the
+**site-grant** Logic App (§3.7).
 
 ## 3. Tenant setup (tenant)
 
@@ -36,28 +36,29 @@ one small scheduler Logic App per job (each only calls `POST /api/jobs/{name}`).
    `bot-client-secret`, set the Application ID URI to `api://<app id>` (the scheduler's
    token audience), put the app ID in `botAppId`, and re-run `deploy.sh`.
 2. **Graph application permissions** from `plan.md`, with admin consent.
-3. **Sites.Selected** `write` grant on the delivery team's site (R-10). That covers the
-   *Kickoff* folder and any standard project channel. Private project channels (the
-   default) each have their own site: see §3.7.
+3. **Sites.Selected**: nothing to grant by hand. Each project team's site is granted to
+   Miles by the site-grant workflow when the team is created (§3.7, R-10).
 4. **Intake mailbox** `miles-intake@`, the mail-flow rule, and the RBAC for Applications
    scope (R-03).
-5. **Delivery team and PM group.** Create one Team for delivery projects (for example
-   *Delivery Projects*) with a *Kickoff* folder in its General files, and an Entra
-   security group of the people who may start projects. Put their IDs in `deliveryTeamId`
-   and `pmGroupId` and re-run `deploy.sh`. Miles creates each project's channel, plan and
-   folders in this team at kickoff (`002`, R-17).
-6. **Teams app**: zip `appPackage/` and upload it (R-05); install it in the delivery team
-   and consent to the RSC permission. For the demo, Phoenix's channel and plan are created
-   by `seed.py`; Unicorn is created live by the kickoff.
-7. **Private project channels.** Give the site-grant workflow's managed identity
-   (`siteGrantPrincipalId` output of `deploy.sh`) the Graph application permissions
-   `Sites.FullControl.All` and `Channel.ReadBasic.All`, with admin consent. It is the only
-   identity that holds them; it grants Miles `write` on one private channel's site at a
-   time (002 plan, CHK-25). If your organisation does not allow this, either grant each
-   new channel's site to Miles by hand when Miles asks (it tells the PM after 24 hours), or
-   set the app setting `MILES_DEFAULT_CHANNEL_TYPE=standard` so the form defaults to
-   standard channels. Check with the tenant admin that apps can
-   be added to private channels (Teams admin centre; R-17).
+5. **PM group and team policies.** Create an Entra security group of the people who may
+   start projects and put its ID in `pmGroupId`; re-run `deploy.sh`. Miles creates one
+   private team per project at kickoff (`002`). Check the tenant's group naming policy,
+   creation restrictions and expiry policy with the admin (R-17); the team alias prefix is
+   `teamAliasPrefix` (`proj-`).
+6. **Teams app**: zip `appPackage/` and upload it to the organisation's app catalog (R-05).
+   Allow it in the Teams admin centre so Miles can install it in each new project team
+   with its RSC permission. For the demo, Phoenix's team and plan are created by
+   `seed.py`; Unicorn is created live by the kickoff.
+7. **Site-grant workflow.** Give its managed identity (`siteGrantPrincipalId` output of
+   `deploy.sh`) the Graph application permissions `Sites.FullControl.All`,
+   `Group.Read.All` and `Channel.ReadBasic.All`, with admin consent. It is the only
+   identity that holds them; it grants Miles `write` on a new project team's site, only
+   for teams Miles owns and created less than 2 days ago (002 plan, CHK-25). If your
+   organisation does not allow this, grant each new team's site to Miles by hand when
+   Miles asks (it tells the PM after 24 hours).
+8. **Private channels (optional).** Leave `allowPrivateChannels` false until the private
+   channel checks in R-17 pass. Then set it to true and re-run `deploy.sh`; the kickoff
+   form then offers a private project channel.
 
 ## 4. Database and data
 

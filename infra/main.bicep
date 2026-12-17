@@ -34,15 +34,18 @@ param intakeMailbox string
 param sqlAdminGroupName string
 param sqlAdminGroupObjectId string
 
-@description('ID of the delivery Team where Miles creates one channel per project (quickstart §3.5). Empty until the Team exists.')
-param deliveryTeamId string = ''
 
 @description('Object ID of the Entra group whose members may start new projects (quickstart §3.5).')
 param pmGroupId string = ''
 
-@description('Channel type the kickoff form offers first (002). Use standard if private channels are not set up (quickstart §3.7).')
-@allowed([ 'private', 'standard' ])
-param defaultChannelType string = 'private'
+@description('Offer a private project channel on the kickoff form (002). Leave false until the private-channel checks in R-17 pass in your tenant.')
+param allowPrivateChannels bool = false
+
+@description('Name of the channel Miles creates in each project team (002).')
+param projectChannelName string = 'Delivery'
+
+@description('Prefix of each project team\'s mail alias: <prefix><project id>, e.g. proj-unicorn. The site-grant workflow only grants sites of teams with this prefix.')
+param teamAliasPrefix string = 'proj-'
 
 @description('App registration (client) ID of the bot. Empty on the first run: the bot and its secret are added on the second run, after quickstart §3.1.')
 param botAppId string = ''
@@ -61,8 +64,8 @@ var jobs = [
   { name: 'digest', frequency: 'Day', interval: 1 } // the service decides whose digest is due (jobs.digest_due)
 ]
 var jobAudience = 'api://${botAppId}'
-// The site-grant workflow needs the delivery Team (its channels) and the bot app (the grantee).
-var hasSiteGrant = hasBot && !empty(deliveryTeamId)
+// The site-grant workflow grants the bot app (botAppId), so it is added on the second run.
+var hasSiteGrant = hasBot
 
 // ---------- Monitoring ----------
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
@@ -241,12 +244,13 @@ resource web 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'MILES_SQL_DATABASE', value: sqlDb.name }
         { name: 'MILES_SEARCH_ENDPOINT', value: 'https://${search.name}.search.windows.net' }
         { name: 'MILES_INTAKE_MAILBOX', value: intakeMailbox }
-        { name: 'MILES_DELIVERY_TEAM_ID', value: deliveryTeamId }
         { name: 'MILES_PM_GROUP_ID', value: pmGroupId }
-        { name: 'MILES_DEFAULT_CHANNEL_TYPE', value: defaultChannelType }
+        { name: 'MILES_ALLOW_PRIVATE_CHANNELS', value: string(allowPrivateChannels) }
+        { name: 'MILES_PROJECT_CHANNEL_NAME', value: projectChannelName }
+        { name: 'MILES_TEAM_ALIAS_PREFIX', value: teamAliasPrefix }
         { name: 'MILES_JOB_CALLER_OBJECT_ID', value: schedulerIdentity.properties.principalId }
         { name: 'MILES_JOB_AUDIENCE', value: hasBot ? jobAudience : '' }
-        // Private project channels: the URL of the site-grant workflow and the identity to call it with.
+        // The site-grant workflow (each new project team's site) and the identity to call it with.
         { name: 'MILES_SITE_GRANT_URL', value: hasSiteGrant ? listCallbackUrl('${siteGrant.id}/triggers/manual', '2019-05-01').basePath : '' }
         { name: 'MILES_SITE_GRANT_CALLER_CLIENT_ID', value: siteGrantCaller.properties.clientId }
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
@@ -325,11 +329,13 @@ resource schedulers 'Microsoft.Logic/workflows@2019-05-01' = [for job in jobs: i
   }
 }]
 
-// ---------- Site-grant workflow: gives Miles write on ONE private channel's own site ----------
+// ---------- Site-grant workflow: gives Miles write on a NEW project team's site ----------
 // The only identity in this resource group that holds Sites.FullControl.All (granted by the
-// admin, quickstart §3.7). Miles itself keeps Sites.Selected. Input: a channel ID only. The
-// workflow checks the channel is a private channel of the delivery Team, finds its site and
-// grants 'write' to the Miles app (botAppId) only. Callers: the siteGrantCaller identity only.
+// admin with Group.Read.All and Channel.ReadBasic.All, quickstart §3.7). Miles itself keeps
+// Sites.Selected. Input: a team ID, and a channel ID for a private project channel. It grants
+// only if the Miles app owns the team's group, the group's alias starts with teamAliasPrefix
+// and the group is less than 2 days old, and it grants 'write' to the Miles app (botAppId)
+// only. Callers: the siteGrantCaller identity only. (002 plan, FR-KO-020, CHK-25)
 resource siteGrant 'Microsoft.Logic/workflows@2019-05-01' = if (hasSiteGrant) {
   name: '${base}-site-grant'
   location: location
@@ -363,42 +369,55 @@ resource siteGrant 'Microsoft.Logic/workflows@2019-05-01' = if (hasSiteGrant) {
             method: 'POST'
             schema: {
               type: 'object'
-              properties: { channelId: { type: 'string' } }
-              required: [ 'channelId' ]
+              properties: { teamId: { type: 'string' }, channelId: { type: 'string' } }
+              required: [ 'teamId' ]
             }
           }
         }
       }
       actions: {
-        get_channel: {
+        get_group: {
           type: 'Http'
           inputs: {
             method: 'GET'
-            uri: 'https://graph.microsoft.com/v1.0/teams/${deliveryTeamId}/channels/@{encodeUriComponent(triggerBody()?[\'channelId\'])}'
+            uri: 'https://graph.microsoft.com/v1.0/groups/@{encodeUriComponent(triggerBody()?[\'teamId\'])}?$select=id,mailNickname,createdDateTime'
             authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
           }
         }
-        only_private_channels: {
+        get_owner_apps: {
+          type: 'Http'
+          runAfter: { get_group: [ 'Succeeded' ] }
+          inputs: {
+            method: 'GET'
+            uri: 'https://graph.microsoft.com/v1.0/groups/@{encodeUriComponent(triggerBody()?[\'teamId\'])}/owners/microsoft.graph.servicePrincipal?$select=appId'
+            authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
+          }
+        }
+        only_new_miles_teams: {
           type: 'If'
-          runAfter: { get_channel: [ 'Succeeded' ] }
+          runAfter: { get_owner_apps: [ 'Succeeded' ] }
           expression: {
-            and: [ { equals: [ '@body(\'get_channel\')?[\'membershipType\']', 'private' ] } ]
+            and: [
+              { contains: [ '@{string(body(\'get_owner_apps\'))}', botAppId ] }
+              { startsWith: [ '@body(\'get_group\')?[\'mailNickname\']', teamAliasPrefix ] }
+              { greater: [ '@ticks(body(\'get_group\')?[\'createdDateTime\'])', '@ticks(addDays(utcNow(), -2))' ] }
+            ]
           }
           actions: {
-            get_files_folder: {
+            get_team_site: {
               type: 'Http'
               inputs: {
                 method: 'GET'
-                uri: 'https://graph.microsoft.com/v1.0/teams/${deliveryTeamId}/channels/@{encodeUriComponent(triggerBody()?[\'channelId\'])}/filesFolder'
+                uri: 'https://graph.microsoft.com/v1.0/groups/@{encodeUriComponent(triggerBody()?[\'teamId\'])}/sites/root?$select=id'
                 authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
               }
             }
-            grant_miles_write: {
+            grant_team_site: {
               type: 'Http'
-              runAfter: { get_files_folder: [ 'Succeeded' ] }
+              runAfter: { get_team_site: [ 'Succeeded' ] }
               inputs: {
                 method: 'POST'
-                uri: 'https://graph.microsoft.com/v1.0/sites/@{body(\'get_files_folder\')?[\'parentReference\']?[\'siteId\']}/permissions'
+                uri: 'https://graph.microsoft.com/v1.0/sites/@{body(\'get_team_site\')?[\'id\']}/permissions'
                 body: {
                   roles: [ 'write' ]
                   grantedToIdentities: [ { application: { id: botAppId, displayName: 'Miles' } } ]
@@ -406,33 +425,75 @@ resource siteGrant 'Microsoft.Logic/workflows@2019-05-01' = if (hasSiteGrant) {
                 authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
               }
             }
+            private_channel_given: {
+              type: 'If'
+              runAfter: { grant_team_site: [ 'Succeeded' ] }
+              expression: {
+                and: [ { not: { equals: [ '@coalesce(triggerBody()?[\'channelId\'], \'\')', '' ] } } ]
+              }
+              actions: {
+                get_channel: {
+                  type: 'Http'
+                  inputs: {
+                    method: 'GET'
+                    uri: 'https://graph.microsoft.com/v1.0/teams/@{encodeUriComponent(triggerBody()?[\'teamId\'])}/channels/@{encodeUriComponent(triggerBody()?[\'channelId\'])}?$select=id,membershipType'
+                    authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
+                  }
+                }
+                get_channel_folder: {
+                  type: 'Http'
+                  runAfter: { get_channel: [ 'Succeeded' ] }
+                  inputs: {
+                    method: 'GET'
+                    uri: 'https://graph.microsoft.com/v1.0/teams/@{encodeUriComponent(triggerBody()?[\'teamId\'])}/channels/@{encodeUriComponent(triggerBody()?[\'channelId\'])}/filesFolder'
+                    authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
+                  }
+                }
+                grant_channel_site: {
+                  type: 'Http'
+                  runAfter: { get_channel_folder: [ 'Succeeded' ] }
+                  inputs: {
+                    method: 'POST'
+                    uri: 'https://graph.microsoft.com/v1.0/sites/@{body(\'get_channel_folder\')?[\'parentReference\']?[\'siteId\']}/permissions'
+                    body: {
+                      roles: [ 'write' ]
+                      grantedToIdentities: [ { application: { id: botAppId, displayName: 'Miles' } } ]
+                    }
+                    authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
+                  }
+                }
+              }
+              else: { actions: {} }
+            }
             granted: {
               type: 'Response'
-              runAfter: { grant_miles_write: [ 'Succeeded' ] }
-              inputs: {
-                statusCode: 200
-                body: { siteId: '@{body(\'get_files_folder\')?[\'parentReference\']?[\'siteId\']}' }
-              }
+              runAfter: { private_channel_given: [ 'Succeeded' ] }
+              inputs: { statusCode: 200, body: { teamSiteId: '@{body(\'get_team_site\')?[\'id\']}' } }
             }
             site_not_ready: {
               type: 'Response'
-              runAfter: { get_files_folder: [ 'Failed' ] }
-              inputs: { statusCode: 409, body: { error: 'The channel\'s site is not ready yet; try again later.' } }
+              runAfter: { private_channel_given: [ 'Failed' ] }
+              inputs: { statusCode: 409, body: { error: 'A site is not ready yet; try again later.' } }
+            }
+            team_site_not_ready: {
+              type: 'Response'
+              runAfter: { get_team_site: [ 'Failed' ] }
+              inputs: { statusCode: 409, body: { error: 'The team\'s site is not ready yet; try again later.' } }
             }
           }
           else: {
             actions: {
               refused: {
                 type: 'Response'
-                inputs: { statusCode: 403, body: { error: 'Only private channels of the delivery team.' } }
+                inputs: { statusCode: 403, body: { error: 'Only new project teams that Miles owns.' } }
               }
             }
           }
         }
-        not_in_delivery_team: {
+        not_found: {
           type: 'Response'
-          runAfter: { get_channel: [ 'Failed' ] }
-          inputs: { statusCode: 403, body: { error: 'Only private channels of the delivery team.' } }
+          runAfter: { only_new_miles_teams: [ 'Skipped' ] } // the team or its owners could not be read
+          inputs: { statusCode: 403, body: { error: 'Only new project teams that Miles owns.' } }
         }
       }
     }

@@ -103,9 +103,9 @@ finding can stop the build.
   Miles was @mentioned in (reply chain only), or from text the PM pastes.
 
 ### R-10 · SharePoint ingestion with `Sites.Selected` [VERIFY]
-- **Day-1 check**: an admin grants `write` on the delivery team's site to the app
-  (`POST /sites/{id}/permissions`), and the app lists the library's files and creates a
-  folder in a channel's folder.
+- **Day-1 check**: the site-grant workflow grants `write` on a new project team's site to
+  the app (`POST /sites/{id}/permissions`), and the app lists the library's files and
+  creates a folder in the project channel's folder (002).
 - **Fallback**: upload the demo documents to the index directly from `db/seed/`.
 
 ### R-11 · Who approves shared lessons (decided)
@@ -142,44 +142,48 @@ finding can stop the build.
   (`008`). If an app-only push or delta works, it replaces only the listing step.
 - **Owner**: Data lead.
 
-### R-17 · Kickoff workspace with app permissions; private channels [VERIFY]
-- **Decided**: project channels are **private by default** (user decision, 2026-12-17);
-  standard stays an option on the form.
+### R-17 · Kickoff workspace with app permissions; project teams; private channels [VERIFY]
+- **Decided** (user, 2026-12-17): every project gets **its own private team** and a
+  project channel (*Delivery*), **standard by default**. A **private channel** is an
+  opt-in that stays off (`MILES_ALLOW_PRIVATE_CHANNELS=false`) until checks 7 to 9 pass.
+  This replaces the earlier shared delivery team.
 - **What we found (2026-12-17, to confirm on day 1)**:
-  - Graph creates a private channel app-only (`POST /teams/{id}/channels`,
-    `membershipType: private`) with members in the same request; at least one owner must
-    be named, and members must already be team members. Members are added later with
-    `POST …/channels/{id}/members` (private and shared channels only).
-  - A private channel has its **own SharePoint site**. Community reports say it can
-    appear only after a delay (and, app-only, sometimes only once the files folder is
-    requested), and `filesFolder` returns 404 until then. `Sites.Selected` needs a grant
-    per site. Hence the finish stage and the site-grant workflow (002 plan).
-  - **Apps in private channels**: Microsoft announced that apps, including bots, can be
-    added to private channels (MC1197145); a rollout pause was reported in March 2026.
-    Bots are reported to receive @mentions in private channels, but RSC does not deliver
-    all private channel messages.
-  - **Planner tabs** were not available in private channels in older reports; we found no
-    current confirmation either way. Planner **rosters** (beta) can limit a plan to named
-    people with application permissions.
-  - **Limits**: Microsoft documents private channels inside the 1,000-channels-per-team
-    limit (deleted channels included) and 5,000 members per private channel; some tenants
-    may still have the older 30-private-channel limit until the rollout reaches them.
-- **Day-1 checks**, with the app token against a test team:
-  1. Create a private channel with an owner and a member; add another member.
-  2. Add Miles to it; @Miles in it; post a proactive card to it.
-  3. Create a roster and a roster plan with the channel's people; add it as a Planner tab
-     (or a website tab); confirm a team member outside the channel cannot open the plan.
-  4. Request `filesFolder` until it answers; time it; run the site-grant workflow; create
-     a folder with Miles's token.
-  5. Read the private channel's messages for decision capture (`004`) with RSC.
-  6. The tenant's private channel limit.
-  7. Is **plus addressing** on for the intake mailbox, so `miles-intake+unicorn@…` arrives
-     with the original `To` header?
-- **Fallbacks** (each shown on the review card before Approve, FR-KO-019): Miles not
-  allowed in private channels → posts and questions go through personal chat; no Planner
-  tab → a website tab; no rosters → a group plan with a warning; no site-grant workflow →
-  the admin grants each site by hand, or `MILES_DEFAULT_CHANNEL_TYPE=standard`; near the
-  channel limit → a second delivery team, chosen by setting; no plus addressing → the
-  brief's per-project group address with the mail-flow rule.
+  - Graph creates teams app-only: a Microsoft 365 group with `Group.Create`, then
+    `POST /teams` with `group@odata.bind` (`Team.Create`); team creation is asynchronous.
+    `Group.Create` lets an app manage and delete groups it owns.
+  - Each new team has its **own SharePoint site**, set up in the background; Graph calls to
+    it can return 404 for a while. `Sites.Selected` gives an app no access to a site it
+    created; a separate grant is needed. Hence the finish stage and the site-grant
+    workflow (002 plan).
+  - Private channels: created app-only with members in the same request (at least one
+    owner; members must be team members); each has its own site. **Apps in private
+    channels** were announced (MC1197145), with a rollout pause reported in March 2026;
+    bots are reported to receive @mentions there, but RSC does not deliver all private
+    channel messages. **Planner tabs** in private channels: no current confirmation.
+- **Day-1 checks**, with the app token in a test tenant:
+  1. Create a group with Miles's service principal and a user as owners, then a team from
+     it; time it. Then delete it with Miles's token (no `Group.ReadWrite.All`).
+  2. The tenant's group **naming policy**, **creation restrictions** and **expiry
+     policy**: do they apply to app-created groups, and what name does the team get?
+  3. Install Miles in the new team with its RSC permission consented; @Miles in the
+     Delivery channel; post a proactive card to it.
+  4. Create a plan owned by the group; add the Planner tab to the Delivery channel; a
+     colleague outside the team cannot open the plan.
+  5. Request `filesFolder` until it answers; time it; run the site-grant workflow; create
+     a folder and upload a file with Miles's token.
+  6. Receive a file sent to Miles in personal chat (`supportsFiles`) and download it.
+  7. (Private opt-in) Create a private channel in the new team with an owner and a member.
+  8. (Private opt-in) Add Miles to it; @Miles in it; post to it.
+  9. (Private opt-in) Planner tab in it; its site and the site-grant workflow with the
+     channel ID; reading its messages for decision capture (`004`).
+  10. Is **plus addressing** on for the intake mailbox, so `miles-intake+unicorn@…`
+      arrives with the original `To` header?
+- **Fallbacks**: Miles cannot create or delete teams → the brief's protected account
+  creates them, or an admin creates the team and Miles reuses it (User Story 3); naming
+  policy → show the final name on the welcome post; no site-grant workflow → the admin
+  grants each new team's site by hand when Miles asks; private channel checks fail →
+  leave private channels off (Miles in a private channel not allowed → personal chat; no
+  Planner tab → a website tab); no plus addressing → the brief's per-project group address
+  with the mail-flow rule.
 - **Owner**: Foundry agent & Teams app lead, with the tenant admin.
 

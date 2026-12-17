@@ -126,10 +126,9 @@ The team can move Miles to another Azure subscription (or tenant) without code c
   are no organisation-wide roles. A caller with no role gets no project data. Guests and agent admins have no
   approval rights unless they hold a project role.
 - **FR-PLT-003**: The project MUST be resolved in code: in a channel, from the
-  channel→project mapping (each project has its own channel in the delivery team, `002`);
-  in 1:1 and group chats, from the caller's projects. In a channel that belongs to no
-  project (for example the delivery team's General), or if it is ambiguous, Miles asks
-  with a single-choice card.
+  team→project mapping (each project has its own team, `002`); in 1:1 and group chats,
+  from the caller's projects. In a team that belongs to no project, or if it is
+  ambiguous, Miles asks with a single-choice card.
 - **FR-PLT-004**: Every tool executor MUST authorise (caller, project, action) before it
   reads or writes, and MUST return a structured `access_denied` error otherwise.
 - **FR-PLT-005**: Knowledge search MUST be filtered server-side to the resolved project.

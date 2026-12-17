@@ -12,7 +12,7 @@
     "baseline": null,
     "_note": "Draft: created when Dana submitted the kickoff form. Channel, plan, folders and the address miles-intake+unicorn@contoso.example are created on Approve (EV-KO-08)."
   },
-  "_note": "Unicorn is waiting for kickoff: the form is filled in (kickoff_form) and the documents are in the delivery team's Kickoff folder.",
+  "_note": "Unicorn is waiting for kickoff: the form is filled in (kickoff_form) and the PM has sent the proposal and BOM to Miles in personal chat (sent_in_chat).",
   "evidence": [
     {
       "code": "EV-0001",
@@ -48,35 +48,36 @@
     "start_date": "2027-01-11",
     "go_live_date": "2027-04-02",
     "products": "entra-id, intune",
-    "proposal": "Kickoff/Unicorn proposal.docx",
-    "bom": "Kickoff/Unicorn BOM.xlsx",
+    "proposal": "Unicorn proposal.docx",
+    "bom": "Unicorn BOM.xlsx",
     "deputy": "",
     "members": "ken",
     "phase_leads": "Build=ken",
     "other_customer_terms": "Tailspin",
-    "channel_type": "private",
+    "channel_type": "",
     "weekly_link_check": "true",
     "change_alerts": "true",
     "notes": "Pilot users are in the head office."
   },
+  "sent_in_chat": [
+    "Unicorn proposal.docx",
+    "Unicorn BOM.xlsx"
+  ],
   "expected_workspace": {
-    "channel": "Project Unicorn",
-    "channel_type": "private",
-    "channel_owners": [
+    "team": "Project Unicorn",
+    "team_alias": "proj-unicorn",
+    "team_visibility": "Private",
+    "team_owners": [
       "dana"
     ],
-    "channel_members": [
+    "team_members": [
       "ken"
     ],
-    "miles_in_channel": true,
+    "miles_in_team": true,
+    "channel": "Delivery",
+    "channel_type": "standard",
     "plan": "Project Unicorn",
-    "plan_shared_with": [
-      "dana",
-      "ken"
-    ],
-    "members_added_to_team": [
-      "ken"
-    ],
+    "plan_container": "the project team's group",
     "buckets": [
       "Design",
       "Build",
@@ -125,9 +126,6 @@
       "create_folders",
       "file_documents"
     ],
-    "originals_removed_from_kickoff_folder": [
-      "Kickoff/Unicorn proposal.docx",
-      "Kickoff/Unicorn BOM.xlsx"
-    ]
+    "staged_documents_deleted_after_filing": true
   }
 }

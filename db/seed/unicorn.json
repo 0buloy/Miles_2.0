@@ -1,0 +1,37 @@
+{
+  "project": {
+    "project_id": "unicorn",
+    "name": "Project Unicorn",
+    "intake_address": "unicorn@contoso.example",
+    "product_tags": "entra-id,intune",
+    "customer_terms": [
+      "Tailspin Toys",
+      "Tailspin"
+    ],
+    "baseline": null
+  },
+  "_note": "Unicorn starts empty: the demo kicks it off from documents/unicorn_proposal.md and documents/unicorn_bom.csv.",
+  "evidence": [
+    {
+      "code": "EV-0001",
+      "kind": "Document",
+      "title": "Unicorn proposal.docx",
+      "file": "documents/unicorn_proposal.md"
+    },
+    {
+      "code": "EV-0002",
+      "kind": "Document",
+      "title": "Unicorn BOM.xlsx",
+      "file": "documents/unicorn_bom.csv"
+    }
+  ],
+  "change_requests": [
+    {
+      "code": "CR-901",
+      "kind": "ChangeImpact",
+      "status": "Proposed",
+      "title": "Fixture: open proposal for access tests",
+      "expires_at": "2027-12-31T00:00:00Z"
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "_note": "Synthetic users. Map them to real object IDs per tenant with scripts/seed.py --roles roles.<tenant>.json.",
+  "users": [
+    {
+      "key": "dana",
+      "display_name": "Dana Cruz",
+      "roles": {
+        "phoenix": "PM",
+        "unicorn": "PM"
+      }
+    },
+    {
+      "key": "ravi",
+      "display_name": "Ravi Menon",
+      "roles": {
+        "phoenix": "DeputyPM"
+      }
+    },
+    {
+      "key": "mia",
+      "display_name": "Mia Santos",
+      "roles": {
+        "phoenix": "Member"
+      }
+    },
+    {
+      "key": "ken",
+      "display_name": "Ken Ito",
+      "roles": {
+        "unicorn": "Member"
+      }
+    },
+    {
+      "key": "lee",
+      "display_name": "Lee Park",
+      "org_roles": [
+        "PMO"
+      ]
+    },
+    {
+      "key": "admin",
+      "display_name": "Agent Admin",
+      "roles": {}
+    }
+  ],
+  "eval_role_map": {
+    "PM": "dana",
+    "PMOfBoth": "dana",
+    "PhoenixPMOnly": "ravi",
+    "Member": "mia",
+    "UnicornMemberOnly": "ken",
+    "PMO": "lee",
+    "NoRole": "admin",
+    "AgentAdmin": "admin",
+    "System": null
+  }
+}

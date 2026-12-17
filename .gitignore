@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# Environment-specific values never go in git (FR-PLT-017)
+.env
+.env.*
+infra/main.parameters.json
+roles.*.json
+
+# Generated
+appPackage/build/
+eval/reports/
+infra/*.json.out

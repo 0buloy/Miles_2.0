@@ -1,0 +1,129 @@
+# Research: decisions and day-1 checks
+
+Items marked **[VERIFY]** are assumptions that must be checked in the real tenant before
+building on them. Each has a check, an owner (by role) and a fallback, so no single
+finding can stop the build.
+
+| ID | Status | Topic |
+|---|---|---|
+| R-01 | [VERIFY] | What Foundry *Publish to Teams* supports |
+| R-02 | [VERIFY] | Planner with application permissions |
+| R-03 | [VERIFY] | Shared intake mailbox route |
+| R-04 | [VERIFY] | Subscription, region, models and quota |
+| R-05 | [VERIFY] | Teams custom app approval |
+| R-06 | Open | Hackathon tenant or our own |
+| R-07 | Decided | Foundry agent API shape (azure-ai-projects 2.x) |
+| R-08 | [VERIFY] | Approver-only card view in channels |
+| R-09 | [VERIFY] | Reading channel messages for decision capture |
+| R-10 | [VERIFY] | SharePoint ingestion with `Sites.Selected` |
+| R-11 | Open | Who is the PMO approver |
+| R-12 | Open | Real lessons (redacted) or synthetic only |
+| R-13 | Open (pitch) | Azure cost compared with Copilot licences |
+| R-14 | [VERIFY] | Azure SQL driver with managed identity on App Service |
+| R-15 | Decided | Structured answer plus function calls |
+
+---
+
+### R-01 · Foundry *Publish to Teams* capabilities [VERIFY]
+- **Question**: Does the one-click publish support custom Adaptive Cards, channel
+  @mentions and proactive messages?
+- **What we know**: Microsoft documents a portal flow and a REST flow, and an Azure update
+  says the feature is generally available. Community reports (late 2026) say replies are
+  plain text and 1:1 only, with no custom cards and no channels.
+- **Decision**: hybrid. A thin Agents SDK layer owns the Teams surface, and the Foundry
+  agent owns the reasoning. See `docs/CONCEPT-REVIEW.md` §5.
+- **Day-1 check**: publish the bare agent to Teams for the team only, and ask it a
+  read-only question. This confirms the model, instructions and tools work end to end.
+- **Owner**: Foundry agent & Teams app lead. **Fallback**: not needed; the hybrid path
+  does not depend on it.
+
+### R-02 · Planner with application permissions [VERIFY]
+- **Question**: Can the app identity, with `Tasks.ReadWrite.All` (application), list,
+  create and update tasks in the project plans?
+- **Day-1 check**: with admin consent, `GET /planner/plans/{id}/tasks`, then create a task
+  and update its details (description) in the Phoenix plan.
+- **Owner**: SQL, tools & access lead. **Fallback**: the protected Miles account from the
+  brief, used with delegated permissions for Planner calls only (token kept in Key Vault).
+
+### R-03 · Shared intake mailbox [VERIFY]
+- **Question**: Can an Exchange mail-flow rule Bcc project-address mail to
+  `miles-intake@`, and can RBAC for Applications limit the app's `Mail.ReadWrite` to that
+  one mailbox?
+- **Day-1 check**: send mail to `phoenix@`; confirm a copy arrives in the intake mailbox
+  with the original `To` header. Confirm that the app can read the intake mailbox and gets
+  403 on any other mailbox.
+- **Owner**: Solution architect / IT. **Fallback**: the brief's protected account as
+  group owner receiving group mail, read with delegated `Mail.Read`.
+
+### R-04 · Subscription, region, models and quota [VERIFY]
+- **Question**: Which subscription (organiser credits or our own), which region, and
+  which chat and embedding models are allowed, with how much quota?
+- **Day-1 check**: create the Foundry project and deploy the chat and embedding models
+  named in `infra/main.parameters.json`; run one structured-output call with tools.
+- **Owner**: Project lead. **Fallback**: the next allowed region or model. Only the
+  parameter file changes (FR-PLT-017).
+
+### R-05 · Teams custom app approval [VERIFY]
+- **Day-1 check**: upload `appPackage/` to the demo tenant (org catalogue or custom app
+  upload for the demo users).
+- **Owner**: Project lead with the tenant's Teams admin. **Fallback**: custom-app upload
+  limited to the demo users through an app setup policy.
+
+### R-06 · Hackathon tenant or our own (open)
+- Decides how much tenant setup is redone. IT has confirmed account and group setup in
+  our tenant. Both paths are scripted; see `quickstart.md` → *Moving to another
+  subscription or tenant*.
+
+### R-07 · Foundry agent API shape (decided)
+- Checked against the `azure-ai-projects` **2.12.1** package:
+  - Create or update the agent with
+    `project_client.agents.create_version(agent_name, definition=PromptAgentDefinition(model=..., instructions=..., tools=[FunctionTool(name, parameters, strict=True, description=...)], text=...))`.
+  - Run it with `project_client.get_openai_client().responses.create(input=..., previous_response_id=..., extra_body={"agent_reference": {"name": "miles", "type": "agent_reference"}})`.
+  - The service executes each `function_call` output item and replies with
+    `{"type": "function_call_output", "call_id": ..., "output": "<json>"}`.
+- Implemented in `scripts/publish_agent.py` and `src/miles_service/agent_runner.py`.
+  Re-check if the SDK major version changes.
+
+### R-08 · Approver-only card view in channels [VERIFY]
+- **Question**: Does Universal Actions `refresh.userIds` show the Approve version of a
+  card only to the PM and deputy in a channel? (The limit is 60 user IDs.)
+- **Fallback**: everyone sees the Approve button, and non-approvers who tap it get "Only
+  the PM or deputy can approve this". This is safe either way, because the role is
+  checked in `approvals.apply()`.
+
+### R-09 · Reading channel messages for decision capture [VERIFY]
+- **Question**: Can Miles read the recent messages of the channel it was @mentioned in,
+  using the Teams **RSC** permission `ChannelMessage.Read.Group` (only teams where it is
+  installed)? Does that API need Microsoft's protected-API approval in this tenant?
+- **Day-1 check**: install the app in the Phoenix team, consent to the RSC permission, and
+  call `GET /teams/{id}/channels/{id}/messages` with the app token.
+- **Owner**: Foundry agent & Teams app lead. **Fallback**: capture from the **thread**
+  Miles was @mentioned in (reply chain only), or from text the PM pastes.
+
+### R-10 · SharePoint ingestion with `Sites.Selected` [VERIFY]
+- **Day-1 check**: an admin grants `read` on the Phoenix and Unicorn sites to the app
+  (`POST /sites/{id}/permissions`), and the app lists the library's files.
+- **Fallback**: upload the demo documents to the index directly from `db/seed/`.
+
+### R-11 · PMO approver (open)
+- One named person (plus a backup), stored in `org_role`. Needed for `007` and for the
+  prepared lessons' approval record.
+
+### R-12 · Real or synthetic lessons (open)
+- Default: **synthetic only** for the hackathon. Real lessons need the redaction step
+  (`007`) and the PMO's agreement first.
+
+### R-13 · Cost comparison (open, pitch only)
+- Measure tokens, Search, SQL and App Service cost over the evaluation run
+  (`NFR-PLT-02`, CHK-17) before claiming any saving against Microsoft 365 Copilot
+  licences.
+
+### R-14 · Azure SQL driver with managed identity [VERIFY]
+- **Default**: `mssql-python` with `Authentication=ActiveDirectoryMSI`.
+- **Fallback**: `pyodbc` + ODBC Driver 18 with an access token from `azure-identity`.
+
+### R-15 · Structured answer plus function calls (decided)
+- The agent definition sets the text format to the JSON schema in
+  `contracts/response.schema.json`. If the chosen model rejects that combination, the
+  service validates the final text against the schema and retries once with the
+  validation error. After that it shows a safe fallback answer (FR-PLT-010).

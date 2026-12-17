@@ -1,0 +1,90 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Which requirement does this change?",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${project_name} · from ${source_label}",
+      "isSubtle": true,
+      "spacing": "None",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${change_excerpt}",
+      "wrap": true,
+      "isSubtle": true,
+      "maxLines": 4
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "choice",
+      "style": "expanded",
+      "isRequired": true,
+      "choices": [
+        {
+          "$data": "${candidates}",
+          "title": "${code} · ${title} (${score_label})",
+          "value": "${code}"
+        },
+        {
+          "title": "A new requirement",
+          "value": "new"
+        },
+        {
+          "title": "Not a change: no action needed",
+          "value": "none"
+        }
+      ],
+      "isMultiSelect": true,
+      "label": "Pick up to 3 requirements, or one of the last two options"
+    },
+    {
+      "type": "Container",
+      "$when": "${count(gaps) > 0}",
+      "style": "warning",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "What I couldn't check",
+          "weight": "Bolder"
+        },
+        {
+          "type": "TextBlock",
+          "$data": "${gaps}",
+          "text": "• ${detail}",
+          "wrap": true,
+          "spacing": "None"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Execute",
+      "title": "Confirm",
+      "verb": "confirmMatch",
+      "data": {
+        "request_id": "${request_id}"
+      }
+    }
+  ],
+  "refresh": {
+    "action": {
+      "type": "Action.Execute",
+      "verb": "refreshMatch",
+      "data": {
+        "request_id": "${request_id}"
+      }
+    },
+    "userIds": "${approver_mris}"
+  }
+}

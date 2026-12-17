@@ -1,0 +1,82 @@
+"""Response contract validation and card rendering (CHK-12, FR-PLT-010)."""
+
+import json
+
+import pytest
+
+from miles_service.cards import AnswerInvalid, answer_card, load_template, merge_gaps, render, validate_answer
+
+GOOD = {"answer": "REQ-004 is affected (REQ-004).", "confidence": "high",
+        "sources": [{"code": "REQ-004", "title": "SSO", "uri": None, "kind": "Requirement"}],
+        "gaps": [], "next_step": "none", "proposal_code": None}
+
+
+def test_valid_answer_passes(response_schema):
+    assert validate_answer(json.dumps(GOOD), response_schema)["confidence"] == "high"
+
+
+@pytest.mark.parametrize("broken", [
+    "not json",
+    json.dumps({k: v for k, v in GOOD.items() if k != "sources"}),
+    json.dumps({k: v for k, v in GOOD.items() if k != "gaps"}),
+    json.dumps(dict(GOOD, confidence="certain")),
+])
+def test_invalid_answers_are_refused(response_schema, broken):
+    with pytest.raises(AnswerInvalid):
+        validate_answer(broken, response_schema)
+
+
+def test_code_detected_gaps_are_added_once():
+    answer = merge_gaps(json.loads(json.dumps(GOOD)), [{"kind": "ignored_instruction", "detail": "x"}])
+    assert [g["kind"] for g in answer["gaps"]] == ["ignored_instruction"]
+    again = merge_gaps(answer, [{"kind": "ignored_instruction", "detail": "y"}])
+    assert len(again["gaps"]) == 1
+
+
+SAMPLES = {
+    "answer": dict(GOOD, project_name="Phoenix", sources=[dict(GOOD["sources"][0], link_text="SSO")],
+                   gaps=[{"kind": "unlinked_tasks", "detail": "2 tasks have no links"}]),
+    "project_picker": {"projects": [{"name": "Phoenix", "project_id": "phoenix"}], "request_id": "r1"},
+    "match_confirm": {"project_name": "Phoenix", "source_label": "email EV-0012", "change_excerpt": "SSO for contractors",
+                      "candidates": [{"code": "REQ-004", "title": "SSO", "score_label": "high"}], "gaps": [],
+                      "request_id": "r1", "approver_mris": ["29:abc"]},
+    "proposal": {"cr_code": "CR-012", "title": "SSO for contractors", "project_name": "Phoenix", "expires_label": "20 Dec",
+                 "summary": "s", "impact_counts": [{"label": "Tasks", "count": 3}],
+                 "operations_preview": [{"text": "Set REQ-004 to Changed"}], "operations_more": 0,
+                 "sources": [], "gaps": [], "idempotency_key": "k", "details_url": "https://example.invalid/cr/12",
+                 "approver_mris": ["29:abc"]},
+    "proposal_readonly": {"cr_code": "CR-012", "title": "t", "project_name": "Phoenix", "summary": "s",
+                          "impact_counts": [], "sources": [], "gaps": []},
+    "approval_result": {"cr_code": "CR-012", "title": "t", "status": "Applied", "status_label": "Applied",
+                        "decided_by": "Dana", "decided_at_label": "today", "applied_summary": "3 changes",
+                        "status_message": "", "decision_note": "", "error_summary": "",
+                        "planner_links": [{"title": "Configure SSO", "url": "https://example.invalid/t/1"}]},
+    "digest": {"project_name": "Phoenix", "linked_pct": 92, "linked_pct_prev": 88, "project_id": "phoenix", "digest_id": "d1",
+               "suggestions": [{"index": 0, "preselected": "true", "task_code": "TSK-012", "task_title": "Defender",
+                                "link_type": "implements", "target_code": "REQ-003", "target_title": "Intune", "confidence": "high"}],
+               "other_items": [{"text": "TSK-011 was deleted in Planner but still has links"}]},
+    "lesson_review": {"lesson_code": "LES-0007", "title": "t", "source_project_label": "a project", "phase_tag": "Design",
+                      "issue_type_tag": "Prerequisite", "product_tag": "entra-id", "what_happened": "w",
+                      "recommendation": "r", "redaction_count": 2, "cr_code": "CR-020", "idempotency_key": "k"},
+}
+
+
+@pytest.mark.parametrize("name", sorted(SAMPLES))
+def test_every_template_renders_completely(contracts_dir, name):
+    card = render(load_template(contracts_dir, name), SAMPLES[name])
+    text = json.dumps(card)
+    assert "${" not in text and "$data" not in text and "$when" not in text
+    assert card["type"] == "AdaptiveCard"
+
+
+def test_answer_card_hides_empty_sections(contracts_dir):
+    card = answer_card(contracts_dir, GOOD, "Phoenix")
+    text = json.dumps(card)
+    assert "What I couldn't check" not in text          # no gaps -> section hidden
+    assert "Sources" in text
+
+
+def test_approval_result_shows_only_its_status(contracts_dir):
+    data = dict(SAMPLES["approval_result"], status="Rejected", decision_note="Out of scope")
+    text = json.dumps(render(load_template(contracts_dir, "approval_result"), data))
+    assert "Rejected. Out of scope" in text and "Applied:" not in text and "Undo" not in text

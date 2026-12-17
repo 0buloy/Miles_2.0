@@ -1,0 +1,221 @@
+{
+  "name": "list_change_log",
+  "description": "List the changes applied to the project since kickoff (or a date), with who approved them, when, and the request they came from, plus the scope delta (requirements added, changed, removed).",
+  "strict": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{2,40}$",
+        "description": "Project slug, e.g. 'phoenix'. The service rejects projects the caller does not belong to."
+      },
+      "since": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date"
+      },
+      "include_rejected": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "project_id",
+      "since",
+      "include_rejected"
+    ],
+    "additionalProperties": false
+  },
+  "returns": {
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "baseline_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                },
+                "requested_via": {
+                  "type": "string"
+                },
+                "decided_by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "decided_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "affected_codes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "uri": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "title",
+                      "uri",
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "kind",
+                "title",
+                "summary",
+                "status",
+                "requested_via",
+                "decided_by",
+                "decided_at",
+                "affected_codes",
+                "sources"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "scope_delta": {
+            "type": "object",
+            "properties": {
+              "requirements_added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "requirements_changed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "requirements_removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "requirements_added",
+              "requirements_changed",
+              "requirements_removed"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "baseline_at",
+          "changes",
+          "scope_delta"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "access_denied",
+                  "not_found",
+                  "validation_error",
+                  "ambiguous",
+                  "unavailable"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "x-miles": {
+    "access": "member",
+    "writes": false,
+    "injected_context": [
+      "caller.user_oid",
+      "caller.tenant_id",
+      "caller.roles",
+      "conversation.resolved_project_id"
+    ],
+    "authorization": "identity.authorize(caller, project_id, action) runs before the executor; a project the caller does not belong to returns error.code=access_denied.",
+    "executor": "src/miles_service/tools/list_change_log.py",
+    "verified_by": [
+      "EV-CHG-01",
+      "EV-CHG-02",
+      "EV-CHG-03"
+    ],
+    "notes": "Runs db/queries/change_log.sql. The scope delta is computed in code from before_after."
+  }
+}

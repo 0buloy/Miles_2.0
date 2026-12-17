@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://miles.example/contracts/response.schema.json",
+  "title": "Miles answer",
+  "description": "Structured output of the Foundry agent (Constitution V). The Teams layer renders it with cards/answer.json and refuses to render anything that does not validate (FR-PLT-010).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "answer",
+    "confidence",
+    "sources",
+    "gaps",
+    "next_step",
+    "proposal_code"
+  ],
+  "properties": {
+    "answer": {
+      "type": "string",
+      "maxLength": 4000,
+      "description": "Plain language, short paragraphs or bullets. Cite codes inline, e.g. (REQ-004)."
+    },
+    "confidence": {
+      "type": "string",
+      "enum": [
+        "high",
+        "medium",
+        "low",
+        "none"
+      ]
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "title",
+          "uri",
+          "kind"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "uri": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "detail"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "unlinked_tasks",
+              "deleted_in_planner",
+              "prerequisite_without_task",
+              "requirement_without_task",
+              "missing_document",
+              "ignored_instruction",
+              "low_confidence",
+              "planner_unavailable",
+              "truncated"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "What Miles could not check. Empty only when nothing was missing."
+    },
+    "next_step": {
+      "type": "string",
+      "enum": [
+        "none",
+        "confirm_match",
+        "approve_proposal",
+        "pick_project",
+        "pick_milestone"
+      ]
+    },
+    "proposal_code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "CR code when propose_changes was called in this turn."
+    }
+  }
+}

@@ -1,0 +1,102 @@
+# Data model: Miles project memory
+
+**Store**: Azure SQL Database (Entra-only authentication, accessed with managed identity).
+**DDL**: [`db/schema.sql`](../../db/schema.sql). **Queries**: [`db/queries/`](../../db/queries/).
+
+Constitution I: Planner owns tasks. Miles stores the Planner ID, a title cache for display,
+and sync flags. **No status, due date or assignee is stored.** These are read live from
+Microsoft Graph when an answer needs them.
+
+## Entities
+
+| Entity | Code | Purpose | Key fields |
+|---|---|---|---|
+| `project` | slug (`phoenix`) | One per M365 group / Team / Planner plan | `m365_group_id`, `planner_plan_id`, `intake_address`, `product_tags`, `customer_terms` (JSON, for redaction), `baseline_at` |
+| `project_role` | – | Who is PM, DeputyPM or Member of a project | `(project_id, user_oid)`, `role` |
+| `org_role` | – | Cross-project roles (PMO) | `(user_oid, role)` |
+| `evidence` | `EV-0001` | The source behind a citation: document, email, chat or channel message | `kind`, `uri`, `excerpt`, `external_id` (for de-duplication) |
+| `requirement` | `REQ-004` | What the customer asked for | `status`: Active, Changed, Removed, Superseded |
+| `prerequisite` | `PRE-007` | What must be true before work can proceed | `owner_side` (Us, Customer, ThirdParty), `waived`. **No status**: it is met when its satisfying tasks are complete in Planner. |
+| `decision` | `DEC-003` | What the team agreed, and why | `statement`, `rationale`, `status`: Active, Superseded, Reversed |
+| `risk` | `RSK-002` | What could go wrong | `likelihood` and `impact` (1–5), `score` (computed), `status`: Open, Closed, Occurred |
+| `milestone` | `MS-03` | A named point in the plan (e.g. *UAT start*) | `planner_task_id` (the Planner task that carries the date) |
+| `task` | `TSK-012` | Mirror of a Planner task, for linking | `planner_task_id`, `title_cache`, `deleted_in_planner`, `created_by_cr_id` (NULL = created directly in Planner) |
+| `lesson` | `LES-0007` | A reusable lesson, shared across projects once approved | tags: `product_tag`, `phase_tag`, `issue_type_tag`; `status`: Draft, PMReviewed, Approved, Rejected; `redacted` |
+| `link` | – | One typed edge between two records | `(from_type, from_id) → (to_type, to_id)`, `link_type`, `created_by_cr_id`, `removed_at` (soft delete) |
+| `change_request` | `CR-012` | Every proposal, its decision and its effect. **The audit trail.** | `kind`, `operations` (JSON), `base_versions`, `status`, `before_after`, `idempotency_key`, `expires_at` |
+| `conversation_ref` | – | Where Miles may send proactive messages | `reference`, `digest_opt_in` |
+| `agent_session` | – | Maps a Teams conversation + project to a Foundry response chain | `last_response_id` |
+
+Every "why" record has a `row_ver` (ROWVERSION), which the approval handler compares
+with `change_request.base_versions` to detect stale proposals (FR-PLT-008).
+
+## Link vocabulary
+
+Allowed `(from → to)` pairs are enforced in code (`src/miles_service/records.py`,
+`LINK_RULES`). The SQL CHECK constraint lists the type names only.
+
+| `link_type` | From → To | Reads as | Walked by the trace? |
+|---|---|---|---|
+| `implements` | Task → Requirement | TSK-012 implements REQ-004 | yes |
+| `requires` | Requirement → Prerequisite | REQ-004 requires PRE-007 | yes |
+| `satisfies` | Task → Prerequisite | TSK-020 satisfies PRE-007 | yes |
+| `gates` | Prerequisite → Milestone | PRE-007 gates MS-03 | yes |
+| `part_of` | Task → Milestone | TSK-031 is part of MS-03 | yes |
+| `constrains` | Decision → Requirement, Task or Prerequisite | DEC-003 constrains REQ-004 | yes |
+| `threatens` | Risk → Requirement, Milestone or Task | RSK-002 threatens MS-03 | yes |
+| `mitigates` | Task → Risk | TSK-040 mitigates RSK-002 | yes |
+| `supersedes` | Decision → Decision, Requirement → Requirement | DEC-005 supersedes DEC-003 | no (history) |
+| `learned_from` | Prerequisite or Risk → Lesson | PRE-009 learned from LES-0007 | no (shown as a source) |
+| `evidenced_by` | any record → Evidence | REQ-004 evidenced by EV-0012 | no (shown as a source) |
+
+## Trace rules (`db/queries/trace_impact.sql`)
+
+1. Start from the records the PM confirmed (usually one or more requirements).
+2. Walk active links of the "walked" types in **both** directions, up to `max_depth`
+   (default 3, at most 5).
+3. Never revisit a node on the same path (cycle protection).
+4. A **Requirement** or **Milestone** reached at depth > 0 is reported but **not
+   expanded**. Without this rule, a task shared by two requirements would pull the whole
+   second requirement into the impact.
+5. For each node, keep the shortest path (ties broken by path text), so the result is
+   deterministic and every item can be explained as a chain, for example
+   `REQ-004 ← implements ← TSK-012 → part_of → MS-03`.
+6. Code then adds live Planner status for Task nodes, and attaches `evidenced_by` and
+   `learned_from` sources.
+
+## Proposal lifecycle (`change_request.status`)
+
+```
+            ┌──────── Rejected   (PM taps Reject)
+Proposed ───┼──────── Expired    (expires_at passed; default 72 h)
+            ├──────── Stale      (a touched record's row_ver changed)
+            └─► Approved ─► Applied ─► Reverted  (a later Revert proposal was applied)
+                         └► Failed   (apply error; transaction rolled back, error kept)
+```
+
+Approver per `kind`:
+
+| kind | Approver |
+|---|---|
+| ChangeImpact, Kickoff, DecisionCapture, LinkSuggestion, ReadinessFix, Revert | PM or DeputyPM of the project |
+| LessonDraft | PM or DeputyPM of the source project (moves the lesson to PMReviewed) |
+| LessonShare | PMO (moves the lesson to Approved; it must already be redacted) |
+
+## Operation types (`change_request.operations`)
+
+The JSON schema is in `contracts/tools/propose_changes.json`. Every operation is
+reversible, and its "before" state is stored in `before_after` when it is applied.
+
+| op | Effect |
+|---|---|
+| `create_record` | Insert a Requirement, Prerequisite, Decision, Risk, Milestone or Lesson |
+| `update_record` | Update listed fields of one record (never Planner fields) |
+| `set_status` | Change a record's status (e.g. Requirement → Changed, Risk → Occurred) |
+| `add_link` / `remove_link` | Add or soft-delete one link (pair checked against `LINK_RULES`) |
+| `create_planner_task` | Create a Planner task (title, bucket, *Why* note) and its `task` row |
+| `update_planner_task_note` | Rewrite the *Why* note of a Planner task. Status, dates and assignees are never touched. |
+
+## Seed data
+
+`db/seed/` holds the synthetic Phoenix and Unicorn projects, the prepared lesson set, and
+the evaluation fixtures. See `db/seed/README.md`.

@@ -1,0 +1,66 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "${cr_code} · ${title}",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${status_label} by ${decided_by} · ${decided_at_label}",
+      "isSubtle": true,
+      "spacing": "None",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "$when": "${status == 'Applied'}",
+      "text": "Applied: ${applied_summary}",
+      "wrap": true,
+      "color": "Good"
+    },
+    {
+      "type": "TextBlock",
+      "$when": "${status == 'Rejected'}",
+      "text": "Rejected. ${decision_note}",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "$when": "${status == 'Expired' || status == 'Stale'}",
+      "text": "${status_message}",
+      "wrap": true,
+      "color": "Warning"
+    },
+    {
+      "type": "TextBlock",
+      "$when": "${status == 'Failed'}",
+      "text": "Nothing was changed: ${error_summary}",
+      "wrap": true,
+      "color": "Attention"
+    },
+    {
+      "type": "TextBlock",
+      "$data": "${planner_links}",
+      "text": "[${title}](${url})",
+      "wrap": true,
+      "spacing": "None"
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Execute",
+      "$when": "${status == 'Applied'}",
+      "title": "Undo",
+      "verb": "proposeRevert",
+      "data": {
+        "cr_code": "${cr_code}"
+      }
+    }
+  ]
+}

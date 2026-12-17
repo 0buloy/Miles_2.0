@@ -1,0 +1,8 @@
+[sqlfluff]
+dialect = tsql
+max_line_length = 120
+# RF04: column names such as name, status, role and description are fine here.
+exclude_rules = RF04
+
+[sqlfluff:indentation]
+tab_space_size = 4

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "subscriptionId": "00000000-0000-0000-0000-000000000000",
+    "resourceGroup": "rg-miles-demo",
+    "_note": "Copy to main.parameters.json (git-ignored). subscriptionId and resourceGroup are read by deploy.sh; everything under parameters goes to main.bicep. This is the only file to change when moving subscription or tenant (FR-PLT-017)."
+  },
+  "parameters": {
+    "location": { "value": "swedencentral" },
+    "namePrefix": { "value": "miles" },
+    "tenantId": { "value": "00000000-0000-0000-0000-000000000000" },
+    "chatModelName": { "value": "gpt-4.1" },
+    "chatModelVersion": { "value": "2025-04-14" },
+    "chatDeploymentName": { "value": "chat" },
+    "embeddingModelName": { "value": "text-embedding-3-large" },
+    "embeddingModelVersion": { "value": "1" },
+    "intakeMailbox": { "value": "miles-intake@contoso.example" },
+    "sqlAdminGroupName": { "value": "sg-miles-sql-admins" },
+    "sqlAdminGroupObjectId": { "value": "00000000-0000-0000-0000-000000000000" },
+    "botAppId": { "value": "" },
+    "appServiceSku": { "value": "B1" }
+  }
+}

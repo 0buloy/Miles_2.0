@@ -1,0 +1,281 @@
+{
+  "name": "get_records",
+  "description": "Read Miles records (requirements, prerequisites, decisions, risks, milestones, tasks, lessons) by code, or list them by type. Task records include live Planner status, which is read from Planner and never stored.",
+  "strict": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{2,40}$",
+        "description": "Project slug, e.g. 'phoenix'. The service rejects projects the caller does not belong to."
+      },
+      "codes": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string",
+          "pattern": "^(REQ|PRE|DEC|RSK|MS|TSK|LES|EV|CR)-[0-9]{2,5}$",
+          "description": "Record code, e.g. REQ-004."
+        },
+        "maxItems": 50
+      },
+      "record_type": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "Requirement",
+          "Prerequisite",
+          "Decision",
+          "Risk",
+          "Milestone",
+          "Task",
+          "Lesson",
+          null
+        ]
+      },
+      "text_filter": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 200
+      },
+      "include_links": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "project_id",
+      "codes",
+      "record_type",
+      "text_filter",
+      "include_links"
+    ],
+    "additionalProperties": false
+  },
+  "returns": {
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "planner": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "percent_complete": {
+                      "type": "integer"
+                    },
+                    "due": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date"
+                    },
+                    "overdue": {
+                      "type": "boolean"
+                    },
+                    "bucket": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "assignee_count": {
+                      "type": "integer"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "percent_complete",
+                    "due",
+                    "overdue",
+                    "bucket",
+                    "assignee_count",
+                    "url"
+                  ],
+                  "additionalProperties": false
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "link_type": {
+                        "type": "string"
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "out",
+                          "in"
+                        ]
+                      },
+                      "code": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "link_type",
+                      "direction",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "uri": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "title",
+                      "uri",
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "type",
+                "title",
+                "status",
+                "fields",
+                "planner",
+                "links",
+                "sources"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "records",
+          "truncated"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "access_denied",
+                  "not_found",
+                  "validation_error",
+                  "ambiguous",
+                  "unavailable"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "x-miles": {
+    "access": "member",
+    "writes": false,
+    "injected_context": [
+      "caller.user_oid",
+      "caller.tenant_id",
+      "caller.roles",
+      "conversation.resolved_project_id"
+    ],
+    "authorization": "identity.authorize(caller, project_id, action) runs before the executor; a project the caller does not belong to returns error.code=access_denied.",
+    "executor": "src/miles_service/tools/get_records.py",
+    "verified_by": [
+      "EV-ACC-01",
+      "EV-ACC-07"
+    ]
+  }
+}

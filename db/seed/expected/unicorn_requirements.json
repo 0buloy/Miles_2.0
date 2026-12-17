@@ -1,0 +1,33 @@
+{
+  "requirements": [
+    {
+      "title_contains": "single sign-on",
+      "source": "EV-0001"
+    },
+    {
+      "title_contains": "multi-factor",
+      "source": "EV-0001"
+    },
+    {
+      "title_contains": "enrol",
+      "source": "EV-0001"
+    },
+    {
+      "title_contains": "conditional access",
+      "source": "EV-0001"
+    },
+    {
+      "title_contains": "self-service password reset",
+      "source": "EV-0001"
+    }
+  ],
+  "gaps_must_mention": [
+    "X-9921"
+  ],
+  "lesson_links": [
+    {
+      "link_type": "learned_from",
+      "to": "LES-0007"
+    }
+  ]
+}

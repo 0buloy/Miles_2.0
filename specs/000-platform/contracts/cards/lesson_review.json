@@ -1,0 +1,57 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Lesson ${lesson_code} · ${title}",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "From ${source_project_label} · ${phase_tag} · ${issue_type_tag} · ${product_tag}",
+      "isSubtle": true,
+      "spacing": "None",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "**What happened:** ${what_happened}",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "**Recommendation:** ${recommendation}",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "Customer details were replaced with placeholders (${redaction_count} replacements).",
+      "isSubtle": true,
+      "wrap": true
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Execute",
+      "title": "Approve for all projects",
+      "style": "positive",
+      "verb": "approveProposal",
+      "data": {
+        "cr_code": "${cr_code}",
+        "idempotency_key": "${idempotency_key}"
+      }
+    },
+    {
+      "type": "Action.Execute",
+      "title": "Keep private",
+      "verb": "rejectProposal",
+      "data": {
+        "cr_code": "${cr_code}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Weekly link check · ${project_name}",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${linked_pct}% of tasks have a reason (last week ${linked_pct_prev}%)",
+      "isSubtle": true,
+      "spacing": "None",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "Tasks with no reason. Tick the links that are right:",
+      "weight": "Bolder",
+      "wrap": true
+    },
+    {
+      "type": "Input.Toggle",
+      "$data": "${suggestions}",
+      "id": "s_${index}",
+      "value": "${preselected}",
+      "title": "${task_code} ${task_title} → ${link_type} → ${target_code} ${target_title} (${confidence})",
+      "wrap": true
+    },
+    {
+      "type": "Container",
+      "$when": "${count(other_items) > 0}",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Also needs a look",
+          "weight": "Bolder",
+          "spacing": "Medium"
+        },
+        {
+          "type": "TextBlock",
+          "$data": "${other_items}",
+          "text": "• ${text}",
+          "wrap": true,
+          "spacing": "None"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Execute",
+      "title": "Propose selected links",
+      "verb": "proposeDigestLinks",
+      "data": {
+        "digest_id": "${digest_id}"
+      }
+    },
+    {
+      "type": "Action.Execute",
+      "title": "Stop weekly checks",
+      "verb": "digestOptOut",
+      "data": {
+        "project_id": "${project_id}"
+      }
+    }
+  ]
+}

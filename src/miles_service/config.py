@@ -1,0 +1,76 @@
+"""Settings from environment / App Service settings only (FR-PLT-017).
+
+Nothing environment-specific is hard-coded anywhere else. Missing required
+settings fail at start-up, not in the middle of a demo.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class ConfigError(RuntimeError):
+    pass
+
+
+def _req(env: dict[str, str], name: str) -> str:
+    value = env.get(name, "").strip()
+    if not value:
+        raise ConfigError(f"Missing required setting {name}")
+    return value
+
+
+@dataclass(frozen=True)
+class ReadinessSettings:
+    red_risk_score: int = 15
+    amber_risk_score: int = 8
+    soon_working_days: int = 10
+    headsup_working_days: int = 5
+
+
+@dataclass(frozen=True)
+class Settings:
+    tenant_id: str
+    foundry_project_endpoint: str
+    agent_name: str
+    sql_server: str
+    sql_database: str
+    search_endpoint: str
+    intake_mailbox: str
+    job_caller_object_id: str            # the scheduler Logic Apps' managed identity
+    job_audience: str = ""              # audience of the scheduler's token (api://<bot app id>)
+    appinsights_connection_string: str | None = None
+    proposal_ttl_hours: int = 72
+    match_confident_score: float = 0.75
+    max_tool_rounds: int = 8
+    readiness: ReadinessSettings = field(default_factory=ReadinessSettings)
+    contracts_dir: Path = REPO_ROOT / "specs" / "000-platform" / "contracts"
+
+    @classmethod
+    def from_env(cls, env: dict[str, str] | None = None) -> "Settings":
+        env = dict(os.environ if env is None else env)
+        return cls(
+            tenant_id=_req(env, "MILES_TENANT_ID"),
+            foundry_project_endpoint=_req(env, "FOUNDRY_PROJECT_ENDPOINT"),
+            agent_name=env.get("FOUNDRY_AGENT_NAME", "miles"),
+            sql_server=_req(env, "MILES_SQL_SERVER"),
+            sql_database=_req(env, "MILES_SQL_DATABASE"),
+            search_endpoint=_req(env, "MILES_SEARCH_ENDPOINT"),
+            intake_mailbox=_req(env, "MILES_INTAKE_MAILBOX"),
+            job_caller_object_id=_req(env, "MILES_JOB_CALLER_OBJECT_ID"),
+            job_audience=env.get("MILES_JOB_AUDIENCE", ""),
+            appinsights_connection_string=env.get("APPLICATIONINSIGHTS_CONNECTION_STRING") or None,
+            proposal_ttl_hours=int(env.get("MILES_PROPOSAL_TTL_HOURS", "72")),
+            match_confident_score=float(env.get("MATCH_CONFIDENT_SCORE", "0.75")),
+            max_tool_rounds=int(env.get("MILES_MAX_TOOL_ROUNDS", "8")),
+            readiness=ReadinessSettings(
+                red_risk_score=int(env.get("READINESS_RED_RISK_SCORE", "15")),
+                amber_risk_score=int(env.get("READINESS_AMBER_RISK_SCORE", "8")),
+                soon_working_days=int(env.get("READINESS_SOON_WORKING_DAYS", "10")),
+                headsup_working_days=int(env.get("READINESS_HEADSUP_WORKING_DAYS", "5")),
+            ),
+        )

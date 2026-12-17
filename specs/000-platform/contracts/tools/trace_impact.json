@@ -1,0 +1,246 @@
+{
+  "name": "trace_impact",
+  "description": "Follow the links from confirmed records to everything that depends on them: tasks, prerequisites, decisions, risks and milestones. Deterministic: the result comes from the link table, not from the model.",
+  "strict": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{2,40}$",
+        "description": "Project slug, e.g. 'phoenix'. The service rejects projects the caller does not belong to."
+      },
+      "start_codes": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^(REQ|PRE|DEC|RSK|MS|TSK|LES|EV|CR)-[0-9]{2,5}$",
+          "description": "Record code, e.g. REQ-004."
+        },
+        "minItems": 1,
+        "maxItems": 10
+      },
+      "max_depth": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 1,
+        "maximum": 5
+      }
+    },
+    "required": [
+      "project_id",
+      "start_codes",
+      "max_depth"
+    ],
+    "additionalProperties": false
+  },
+  "returns": {
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "depth": {
+                  "type": "integer"
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Readable chain, e.g. 'REQ-004 <-implements- TSK-012 -part_of-> MS-03'"
+                },
+                "planner": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "percent_complete": {
+                      "type": "integer"
+                    },
+                    "due": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date"
+                    },
+                    "overdue": {
+                      "type": "boolean"
+                    },
+                    "bucket": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "assignee_count": {
+                      "type": "integer"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "percent_complete",
+                    "due",
+                    "overdue",
+                    "bucket",
+                    "assignee_count",
+                    "url"
+                  ],
+                  "additionalProperties": false
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "uri": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "kind": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "title",
+                      "uri",
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "type",
+                "title",
+                "status",
+                "depth",
+                "path",
+                "planner",
+                "sources"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "unlinked_tasks",
+                    "deleted_in_planner",
+                    "prerequisite_without_task",
+                    "requirement_without_task",
+                    "missing_document",
+                    "ignored_instruction",
+                    "low_confidence",
+                    "planner_unavailable",
+                    "truncated"
+                  ]
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "detail"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "nodes",
+          "gaps"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "access_denied",
+                  "not_found",
+                  "validation_error",
+                  "ambiguous",
+                  "unavailable"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "x-miles": {
+    "access": "member",
+    "writes": false,
+    "injected_context": [
+      "caller.user_oid",
+      "caller.tenant_id",
+      "caller.roles",
+      "conversation.resolved_project_id"
+    ],
+    "authorization": "identity.authorize(caller, project_id, action) runs before the executor; a project the caller does not belong to returns error.code=access_denied.",
+    "executor": "src/miles_service/tools/trace_impact.py",
+    "verified_by": [
+      "EV-IMP-02",
+      "EV-IMP-03",
+      "CHK-14"
+    ],
+    "notes": "Runs db/queries/trace_impact.sql. Adds live Planner status for Task nodes and project-wide link-health gaps."
+  }
+}

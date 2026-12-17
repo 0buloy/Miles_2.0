@@ -9,26 +9,33 @@
 CREATE TABLE project (
     project_id NVARCHAR(40) NOT NULL,          -- slug, e.g. 'phoenix'
     name NVARCHAR(200) NOT NULL,
-    m365_group_id UNIQUEIDENTIFIER NULL,       -- also the Teams team's aadGroupId
-    planner_plan_id NVARCHAR(100) NULL,
-    intake_address NVARCHAR(320) NULL,         -- e.g. phoenix@contoso.com
+    m365_group_id UNIQUEIDENTIFIER NULL,       -- the delivery Team's aadGroupId (shared by projects)
+    channel_id NVARCHAR(200) NULL,             -- the project's own channel in that Team (002)
+    channel_name NVARCHAR(50) NULL,
+    channel_type NVARCHAR(10) NULL,            -- standard | private
+    planner_plan_id NVARCHAR(100) NULL,        -- one plan per project, owned by the Team's group
+    folder_path NVARCHAR(400) NULL,            -- the channel's folder in the Team's document library
+    intake_address NVARCHAR(320) NULL,         -- e.g. miles-intake+unicorn@contoso.com
     product_tags NVARCHAR(400) NULL,           -- comma list, used to find lessons
     customer_terms NVARCHAR(MAX) NULL,         -- JSON array of terms to redact
-    status NVARCHAR(20) NOT NULL CONSTRAINT df_project_status DEFAULT 'Active',
+    status NVARCHAR(20) NOT NULL CONSTRAINT df_project_status DEFAULT 'Draft',
     baseline_cr_id INT NULL,                   -- the applied Kickoff proposal
     baseline_at DATETIME2 NULL,
     created_at DATETIME2 NOT NULL CONSTRAINT df_project_created DEFAULT SYSUTCDATETIME(),
     CONSTRAINT pk_project PRIMARY KEY (project_id),
-    CONSTRAINT ck_project_status CHECK (status IN ('Active', 'Closed'))
+    -- Draft: the kickoff form was sent, nothing created yet. Active: kickoff applied.
+    CONSTRAINT ck_project_status CHECK (status IN ('Draft', 'Active', 'Closed')),
+    CONSTRAINT ck_project_channel_type CHECK (channel_type IS NULL OR channel_type IN ('standard', 'private'))
 );
 
 CREATE UNIQUE INDEX ux_project_intake
     ON project (intake_address)
     WHERE intake_address IS NOT NULL;
 
-CREATE UNIQUE INDEX ux_project_group
-    ON project (m365_group_id)
-    WHERE m365_group_id IS NOT NULL;
+-- Channel -> project mapping (FR-PLT-003): one project per channel.
+CREATE UNIQUE INDEX ux_project_channel
+    ON project (channel_id)
+    WHERE channel_id IS NOT NULL;
 
 CREATE TABLE project_role (
     project_id NVARCHAR(40) NOT NULL,
@@ -356,6 +363,8 @@ CREATE TABLE change_request (
     matched_refs NVARCHAR(MAX) NULL,           -- JSON: records the PM confirmed
     impact NVARCHAR(MAX) NULL,                 -- JSON snapshot of the trace
     operations NVARCHAR(MAX) NOT NULL,         -- JSON: see contracts/tools/propose_changes.json
+    workspace_plan NVARCHAR(MAX) NULL,         -- Kickoff only: the PM's form, phase dates and
+    --                                            workspace steps, built in code (002)
     base_versions NVARCHAR(MAX) NULL,          -- JSON: {"Requirement:4": 12345, ...}
     status NVARCHAR(20) NOT NULL CONSTRAINT df_cr_status DEFAULT 'Proposed',
     requested_by_oid UNIQUEIDENTIFIER NULL,    -- NULL when started by email or a schedule
@@ -388,7 +397,8 @@ CREATE TABLE change_request (
         status IN ('Proposed', 'Approved', 'Rejected', 'Expired', 'Stale', 'Applied', 'Failed', 'Reverted')
     ),
     CONSTRAINT ck_cr_via CHECK (requested_via IN ('Chat', 'Channel', 'Email', 'Schedule')),
-    CONSTRAINT ck_cr_applied CHECK (status <> 'Applied' OR (before_after IS NOT NULL AND decided_by_oid IS NOT NULL))
+    CONSTRAINT ck_cr_applied CHECK (status <> 'Applied' OR (before_after IS NOT NULL AND decided_by_oid IS NOT NULL)),
+    CONSTRAINT ck_cr_workspace CHECK (workspace_plan IS NULL OR kind = 'Kickoff')
 );
 
 CREATE INDEX ix_cr_project_status ON change_request (project_id, status, created_at);

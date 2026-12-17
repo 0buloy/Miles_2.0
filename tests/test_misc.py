@@ -8,12 +8,12 @@ from miles_service.jobs import digest_due
 from miles_service.planner import format_why_note
 from miles_service.records import format_code, validate_link
 
-ADDRESSES = {"phoenix@contoso.example": "phoenix", "unicorn@contoso.example": "unicorn"}
+ADDRESSES = {"phoenix@contoso.example": "phoenix", "miles-intake+unicorn@contoso.example": "unicorn"}
 
 
 def test_intake_maps_exactly_one_project():
     assert project_for_recipients(["Phoenix@Contoso.example", "pm@contoso.example"], ADDRESSES) == "phoenix"
-    assert project_for_recipients(["phoenix@contoso.example", "unicorn@contoso.example"], ADDRESSES) is None
+    assert project_for_recipients(["phoenix@contoso.example", "miles-intake+unicorn@contoso.example"], ADDRESSES) is None
     assert project_for_recipients(["someone@else.example"], ADDRESSES) is None
 
 

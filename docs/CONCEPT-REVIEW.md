@@ -45,6 +45,7 @@ The result is the specs in `specs/` and the principles in `.specify/memory/const
 ### New PM features
 | Feature | How it helps PMs | Spec |
 |---|---|---|
+| **Kickoff creates the workspace** (added after review) | One kickoff form ([template](kickoff-template.md)) and one Approve create the project's own channel in the delivery team, its Planner plan with dated tasks, the linked records, folders, roles and project email. The brief assumed the Team and plan already existed. | `002` |
 | **Milestone readiness**: "Are we ready for UAT?" | A green/amber/red answer with the open prerequisites, overdue blockers and risks, in seconds and read-only. It fits the name *Miles*. | `003` |
 | **Unlinked-task digest** | A weekly card listing tasks with no "why", with suggested links to approve in one tap. It keeps impact answers complete (the brief's risk "links are incomplete"). | `005` |
 | **Change log / baseline diff**: "What changed since kickoff and why?" | Ready-made input for steering meetings and change orders, built from the approval audit trail that already exists. | `006` |

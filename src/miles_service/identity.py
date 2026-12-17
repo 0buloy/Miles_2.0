@@ -1,7 +1,8 @@
 """Who is asking, and what they may do (FR-PLT-001 … FR-PLT-004, Constitution III).
 
 The caller comes only from the verified Teams activity. Roles come only from
-SQL (project_role). Nothing here reads message text or model output.
+SQL (project_role), and the right to start a project from the
+configured Entra group of project managers (002). Nothing here reads message text or model output.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ class Action(StrEnum):
     READ = "read"                         # read tools on one project
     PROPOSE = "propose"                   # propose_changes
     APPROVE = "approve"                   # approve a project proposal
+    START_PROJECT = "start_project"       # kick off a NEW project (002); the starter becomes its PM
     READ_SHARED_LESSONS = "read_shared_lessons"   # approved lessons from all projects, without a project
 
 
@@ -50,6 +52,7 @@ class Caller:
     tenant_id: str
     display_name: str
     project_roles: Mapping[str, Role] = field(default_factory=dict)
+    can_start_projects: bool = False      # member of MILES_PM_GROUP_ID (checked through Graph)
     system_project: str | None = None     # set only for System callers (jobs)
 
     @property
@@ -68,8 +71,9 @@ class Caller:
         return sorted(self.project_roles)
 
 
-RoleLookup = Callable[[str], tuple[str, Mapping[str, Role]]]
-"""user_oid -> (display_name, {project_id: role}). Backed by SQL."""
+RoleLookup = Callable[[str], tuple[str, Mapping[str, Role], bool]]
+"""user_oid -> (display_name, {project_id: role}, can_start_projects). Roles from SQL; the
+last value is membership of the project managers' Entra group (MILES_PM_GROUP_ID)."""
 
 
 def caller_from_activity(activity: Any, expected_tenant_id: str, lookup_roles: RoleLookup) -> Caller:
@@ -86,12 +90,13 @@ def caller_from_activity(activity: Any, expected_tenant_id: str, lookup_roles: R
         raise AccessDenied("The activity has no Entra object ID.")
     if not tenant_id or tenant_id.lower() != expected_tenant_id.lower():
         raise AccessDenied("The activity is from another tenant.")
-    display_name, project_roles = lookup_roles(user_oid)
+    display_name, project_roles, can_start = lookup_roles(user_oid)
     return Caller(
         user_oid=user_oid,
         tenant_id=tenant_id,
         display_name=display_name,
         project_roles=dict(project_roles),
+        can_start_projects=bool(can_start),
     )
 
 
@@ -106,6 +111,8 @@ def is_allowed(caller: Caller, project_id: str | None, action: Action) -> bool:
         return role is not None
     if action in (Action.PROPOSE, Action.APPROVE):
         return role in PROJECT_APPROVERS
+    if action is Action.START_PROJECT:
+        return not caller.is_system and caller.can_start_projects
     if action is Action.READ_SHARED_LESSONS:
         # Asking across projects (no project) is for project managers only; members ask
         # within their project. Only approved, redacted lessons are ever returned.

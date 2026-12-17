@@ -35,13 +35,18 @@ one small scheduler Logic App per job (each only calls `POST /api/jobs/{name}`).
    `bot-client-secret`, set the Application ID URI to `api://<app id>` (the scheduler's
    token audience), put the app ID in `botAppId`, and re-run `deploy.sh`.
 2. **Graph application permissions** from `plan.md`, with admin consent.
-3. **Sites.Selected** read grant on each project site (R-10).
+3. **Sites.Selected** `write` grant on the delivery team's site (R-10). One grant covers
+   every project's standard channel.
 4. **Intake mailbox** `miles-intake@`, the mail-flow rule, and the RBAC for Applications
    scope (R-03).
-5. **Project groups** Phoenix and Unicorn (Team + Planner plan + site). These are created
-   in advance; live Team creation is out of scope.
-6. **Teams app**: zip `appPackage/` and upload it (R-05); install it in both teams and
-   consent to the RSC permission.
+5. **Delivery team and PM group.** Create one Team for delivery projects (for example
+   *Delivery Projects*) with a *Kickoff* folder in its General files, and an Entra
+   security group of the people who may start projects. Put their IDs in `deliveryTeamId`
+   and `pmGroupId` and re-run `deploy.sh`. Miles creates each project's channel, plan and
+   folders in this team at kickoff (`002`, R-17).
+6. **Teams app**: zip `appPackage/` and upload it (R-05); install it in the delivery team
+   and consent to the RSC permission. For the demo, Phoenix's channel and plan are created
+   by `seed.py`; Unicorn is created live by the kickoff.
 
 ## 4. Database and data
 

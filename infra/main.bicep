@@ -34,6 +34,12 @@ param intakeMailbox string
 param sqlAdminGroupName string
 param sqlAdminGroupObjectId string
 
+@description('ID of the delivery Team where Miles creates one channel per project (quickstart §3.5). Empty until the Team exists.')
+param deliveryTeamId string = ''
+
+@description('Object ID of the Entra group whose members may start new projects (quickstart §3.5).')
+param pmGroupId string = ''
+
 @description('App registration (client) ID of the bot. Empty on the first run: the bot and its secret are added on the second run, after quickstart §3.1.')
 param botAppId string = ''
 
@@ -219,6 +225,8 @@ resource web 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'MILES_SQL_DATABASE', value: sqlDb.name }
         { name: 'MILES_SEARCH_ENDPOINT', value: 'https://${search.name}.search.windows.net' }
         { name: 'MILES_INTAKE_MAILBOX', value: intakeMailbox }
+        { name: 'MILES_DELIVERY_TEAM_ID', value: deliveryTeamId }
+        { name: 'MILES_PM_GROUP_ID', value: pmGroupId }
         { name: 'MILES_JOB_CALLER_OBJECT_ID', value: schedulerIdentity.properties.principalId }
         { name: 'MILES_JOB_AUDIENCE', value: hasBot ? jobAudience : '' }
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }

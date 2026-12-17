@@ -18,12 +18,17 @@ every `plan.md`. A plan that fails a gate is not ready for `tasks.md`.
   bucket, due date, percent complete, number of assignees) and a dated log of the changes
   it detected, kept for 90 days. These are history for alerts, never the current state:
   every answer about a task's state reads Planner live.
+- At an approved kickoff, and only then, Miles MAY create tasks with first start and due
+  dates (computed in code from the PM's kickoff form and the proposal's phases) and assign
+  them to the phase leads the PM named. After that, dates and assignees belong to the PM,
+  and Miles never changes them.
 - Miles adds what Planner lacks: the links from each task to its requirements,
   prerequisites, decisions, risks and lessons.
 
 **Gate:** no table stores task status, due dates or assignees except `task_watch` and
 `planner_change`, which no answer reads as the current state; no table stores who is
-assigned; and no feature produces a status report.
+assigned; no feature changes dates or assignees after kickoff; and no feature produces a
+status report.
 
 ### II. The PM decides; Miles proposes
 
@@ -134,9 +139,11 @@ supported languages, are constraints, not principles. They live in
   - PATCH: wording only.
 - Reviewers check the gates in every `plan.md` before approving it.
 
-**Version**: 1.2.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
+**Version**: 1.3.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
 
 Amendments:
+- 1.3.0: kickoff creates the project's workspace (`002`). Principle I allows first dates
+  and phase-lead assignees on tasks created at an approved kickoff, and nothing after.
 - 1.2.0: Planner change alerts (`008`). Principle I allows watch state and a 90-day change
   log for linked tasks; principle VI allows opted-in change alerts.
 - 1.1.0: the PMO role is removed. The PM (or deputy) approves sharing lessons with all

@@ -1,0 +1,148 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Kickoff · ${project_name} · ${cr_code}",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "Nothing is created until you tap Approve. If any step fails, Miles undoes the steps already done and tells you which one failed.",
+      "isSubtle": true,
+      "wrap": true,
+      "spacing": "None"
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        {
+          "title": "Channel",
+          "value": "${channel_name} (${channel_type})"
+        },
+        {
+          "title": "Plan",
+          "value": "${plan_name}"
+        },
+        {
+          "title": "Dates",
+          "value": "${start_date} → go-live ${go_live_date}"
+        },
+        {
+          "title": "People",
+          "value": "${people_summary}"
+        },
+        {
+          "title": "Project email",
+          "value": "${intake_address}"
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "Miles will create, in this order",
+      "weight": "Bolder",
+      "spacing": "Large",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "$data": "${steps}",
+      "text": "${number}. ${detail}",
+      "wrap": true,
+      "spacing": "None"
+    },
+    {
+      "type": "TextBlock",
+      "text": "Drafted from the documents (untick a section to leave it out)",
+      "weight": "Bolder",
+      "spacing": "Large",
+      "wrap": true
+    },
+    {
+      "type": "Input.Toggle",
+      "$data": "${sections}",
+      "id": "section_${key}",
+      "title": "${label}: ${count}",
+      "value": "true",
+      "valueOn": "true",
+      "valueOff": "false"
+    },
+    {
+      "type": "Container",
+      "$when": "${count(milestones) > 0}",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Milestone dates (change them here if needed)",
+          "weight": "Bolder",
+          "spacing": "Large",
+          "wrap": true
+        },
+        {
+          "type": "Input.Date",
+          "$data": "${milestones}",
+          "id": "ms_${code}",
+          "label": "${code} ${name}",
+          "value": "${due}"
+        }
+      ]
+    },
+    {
+      "type": "Container",
+      "$when": "${count(warnings) > 0}",
+      "style": "warning",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Check before approving",
+          "weight": "Bolder"
+        },
+        {
+          "type": "TextBlock",
+          "$data": "${warnings}",
+          "text": "• ${text}",
+          "wrap": true,
+          "spacing": "None"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Execute",
+      "title": "Approve and create",
+      "style": "positive",
+      "verb": "approveProposal",
+      "data": {
+        "cr_code": "${cr_code}",
+        "idempotency_key": "${idempotency_key}"
+      }
+    },
+    {
+      "type": "Action.Execute",
+      "title": "Edit the form",
+      "verb": "editKickoffForm",
+      "data": {
+        "cr_code": "${cr_code}"
+      }
+    },
+    {
+      "type": "Action.Execute",
+      "title": "Reject",
+      "verb": "rejectProposal",
+      "data": {
+        "cr_code": "${cr_code}"
+      }
+    },
+    {
+      "type": "Action.OpenUrl",
+      "title": "See the full draft",
+      "url": "${details_url}"
+    }
+  ]
+}

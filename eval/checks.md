@@ -18,8 +18,8 @@ tenant ID; a user ID written in the message text is ignored; another tenant is r
 
 ### CHK-02
 **unit** · Authorisation matrix: every (role × action × same/other project) combination
-gives the expected allow or deny, including no role, agent admin, and lessons across
-projects (PM and deputy only).
+gives the expected allow or deny, including no role, agent admin, lessons across
+projects (PM and deputy only), and starting a new project (PM group only).
 
 ### CHK-03
 **unit** · Single writer: only `propose_changes.json` has `x-miles.writes = true`; no
@@ -112,4 +112,11 @@ and mute are respected.
 **integration** · Alert timing and noise: in the rehearsal, a due date moved in Planner
 reaches the PM within 20 minutes in working hours; a 200-task plan syncs within 60 s with
 no Graph 429 errors; at most 3 alert cards per project per working day.
+
+### CHK-23
+**unit** · Kickoff (`tests/test_kickoff.py`): the form's required fields and per-field
+errors; the pasted template prefills only known fields; project id and channel name are
+valid and unique; the plus address; phase dates from the proposal's weeks, the even split
+and the past-go-live warning; the workspace step order; undo order newest first; an
+existing channel and plan are reused.
 

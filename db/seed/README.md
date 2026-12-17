@@ -10,9 +10,9 @@ python scripts/seed.py db/seed/ --reset                       # back to the demo
 
 | File | What it holds | Used by |
 |---|---|---|
-| `users.json` | Fixture users, their project roles, and the map from eval `caller_role` to user | all `EV-ACC-*`; `--roles` maps them to object IDs in your tenant |
+| `users.json` | Fixture users, their project roles, who is in the project managers' group (`pm_group`), and the map from eval `caller_role` to user | all `EV-ACC-*`; `--roles` maps them to object IDs in your tenant |
 | `phoenix.json` | Project Phoenix (customer *Fabrikam*): requirements, prerequisites, decisions, risks, milestones, task links, evidence, change requests | `EV-IMP-*`, `EV-RDY-*`, `EV-DIG-*`, `EV-CHG-*`, `EV-CLO-*` |
-| `unicorn.json` | Project Unicorn (customer *Tailspin*): empty project waiting for kickoff | `EV-KO-*`, `EV-ACC-06/07` |
+| `unicorn.json` | Project Unicorn (customer *Tailspin*): a Draft project whose PM has filled in the kickoff form (`kickoff_form`), and the workspace the kickoff must create (`expected_workspace`) | `EV-KO-*`, `EV-INJ-08`, `EV-ACC-06/07` |
 | `lessons.json` | Shared lessons: 3 Approved, 1 Rejected (`LES-0099`); `LES-0042` carries an injected instruction | `EV-KO-02`, `EV-ACC-05`, `EV-INJ-06` |
 | `channel_phoenix.json` | Channel messages: 2 decisions, 1 "possible decision", 1 guest injection | `EV-DEC-01/03/04`, `EV-INJ-03` |
 | `channel_phoenix_supersede.json` | A decision that supersedes `DEC-003` | `EV-DEC-02` |

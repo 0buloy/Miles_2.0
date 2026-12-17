@@ -11,7 +11,7 @@ Microsoft Graph when an answer needs them.
 
 | Entity | Code | Purpose | Key fields |
 |---|---|---|---|
-| `project` | slug (`phoenix`) | One per M365 group / Team / Planner plan | `m365_group_id`, `planner_plan_id`, `intake_address`, `product_tags`, `customer_terms` (JSON, for redaction), `baseline_at` |
+| `project` | slug (`phoenix`) | One per project: its own channel in the delivery team and its own Planner plan | `status` (Draft → Active → Closed), `m365_group_id` (the delivery team, shared), `channel_id` (unique), `channel_name`, `channel_type`, `planner_plan_id`, `folder_path`, `intake_address` (`miles-intake+<id>@…`), `product_tags`, `customer_terms` (JSON, for redaction), `baseline_at` |
 | `project_role` | – | Who is PM, DeputyPM or Member of a project | `(project_id, user_oid)`, `role` |
 | `evidence` | `EV-0001` | The source behind a citation: document, email, chat or channel message | `kind`, `uri`, `excerpt`, `external_id` (for de-duplication) |
 | `requirement` | `REQ-004` | What the customer asked for | `status`: Active, Changed, Removed, Superseded |
@@ -24,7 +24,7 @@ Microsoft Graph when an answer needs them.
 | `task_watch` | – | What the last sync saw for a **linked** task, to detect changes (`008`; Constitution I exception) | `etag`, `plan_id`, `bucket_name`, `due_date`, `percent_complete`, `assignee_count` (no names) |
 | `planner_change` | – | A Planner change Miles detected on a linked task; history for alerts and questions, kept 90 days | `kind` (DueMoved, Completed, Reopened, BucketMoved, PlanMoved, Unassigned, Deleted), `old_value`, `new_value`, `level` (attention, info), `milestone_codes`, `alerted_at` |
 | `link` | – | One typed edge between two records | `(from_type, from_id) → (to_type, to_id)`, `link_type`, `created_by_cr_id`, `removed_at` (soft delete) |
-| `change_request` | `CR-012` | Every proposal, its decision and its effect. **The audit trail.** | `kind`, `operations` (JSON), `base_versions`, `status`, `before_after`, `idempotency_key`, `expires_at` |
+| `change_request` | `CR-012` | Every proposal, its decision and its effect. **The audit trail.** | `kind`, `operations` (JSON), `workspace_plan` (Kickoff only: the PM's form, phase dates and workspace steps, built in code), `base_versions`, `status`, `before_after` (for a Kickoff, every created channel, plan, task and folder ID), `idempotency_key`, `expires_at` |
 | `conversation_ref` | – | Where Miles may send proactive messages | `reference`, `digest_opt_in`, `alerts_opt_in`, `alerts_muted_until` |
 | `agent_session` | – | Maps a Teams conversation + project to a Foundry response chain | `last_response_id` |
 

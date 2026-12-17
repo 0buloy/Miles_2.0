@@ -16,7 +16,7 @@ def activity(oid="user-1", tenant=TENANT, text="hi"):
 
 
 def lookup(oid):
-    return ("Dana PM", {"phoenix": Role.PM})
+    return ("Dana PM", {"phoenix": Role.PM}, True)
 
 
 def test_caller_comes_from_activity_not_text():
@@ -24,6 +24,7 @@ def test_caller_comes_from_activity_not_text():
     assert caller.user_oid == "user-1"
     assert caller.display_name == "Dana PM"          # from SQL, not from Teams or the text
     assert caller.project_roles == {"phoenix": Role.PM}
+    assert caller.can_start_projects is True          # from the group check, not from the text
 
 
 @pytest.mark.parametrize("oid,tenant", [(None, TENANT), ("user-1", "22222222-2222-2222-2222-222222222222"), ("user-1", None)])
@@ -51,6 +52,10 @@ MATRIX = [
     (PM, None, Action.READ_SHARED_LESSONS, True), (DEPUTY, None, Action.READ_SHARED_LESSONS, True),
     (MEMBER, None, Action.READ_SHARED_LESSONS, False), (UNICORN_ONLY, None, Action.READ_SHARED_LESSONS, False),
     (SYSTEM, None, Action.READ_SHARED_LESSONS, False),
+    # Starting a new project: only members of the project managers' group (002).
+    (make_caller(can_start=True), None, Action.START_PROJECT, True),
+    (PM, None, Action.START_PROJECT, False), (MEMBER, None, Action.START_PROJECT, False),
+    (SYSTEM, None, Action.START_PROJECT, False),
     (SYSTEM, "phoenix", Action.READ, True), (SYSTEM, "unicorn", Action.READ, False),
     (SYSTEM, "phoenix", Action.PROPOSE, False), (SYSTEM, "phoenix", Action.APPROVE, False),
 ]

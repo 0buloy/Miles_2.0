@@ -61,6 +61,19 @@ SAMPLES = {
                                    {"text": "TSK-006 moved to another plan", "action": "unlink", "target_code": "TSK-006"},
                                    {"text": "TSK-004 unassigned", "action": "", "target_code": "TSK-004"}],
                      "info": [{"text": "TSK-007 completed."}]},
+    "kickoff_form": {"form_id": "f1", "prefill_note": "Prefilled from your template.", "errors": [{"text": "Customer name is required."}],
+                     "project_name": "Project Unicorn", "customer_name": "", "start_date": "2027-01-11", "go_live_date": "2027-04-02",
+                     "products": "entra-id,intune", "proposal": "Kickoff/Unicorn proposal.docx", "bom": "", "deputy": "",
+                     "members": "", "phase_leads": "", "other_customer_terms": "", "channel_type": "standard",
+                     "weekly_link_check": "true", "change_alerts": "true", "notes": ""},
+    "kickoff_review": {"project_name": "Project Unicorn", "cr_code": "CR-001", "idempotency_key": "k", "channel_name": "Project Unicorn",
+                       "channel_type": "standard", "plan_name": "Project Unicorn", "start_date": "2027-01-11",
+                       "go_live_date": "2027-04-02", "people_summary": "Dana (PM), 1 member",
+                       "intake_address": "miles-intake+unicorn@contoso.example", "details_url": "https://example.invalid/d",
+                       "steps": [{"number": 1, "detail": "Standard channel 'Project Unicorn'"}],
+                       "sections": [{"key": "requirements", "label": "Requirements", "count": 5}],
+                       "milestones": [{"code": "new:9", "name": "Design sign-off", "due": "2027-01-29"}],
+                       "warnings": [{"text": "SKU X-9921 is unclear."}]},
     "lesson_review": {"project_name": "Phoenix", "cr_code": "CR-020", "idempotency_key": "k", "redaction_count": 2,
                       "redaction_warning": "",
                       "lessons": [{"index": 0, "title": "t", "phase_tag": "Design", "issue_type_tag": "Prerequisite",
@@ -97,3 +110,12 @@ def test_change_alert_buttons_follow_the_item(contracts_dir):
     assert verbs == ["checkReadiness", "proposeUnlink"]
     text = json.dumps(card)
     assert '"milestone_code": "MS-02"' in text and '"project_id": "phoenix"' in text
+
+
+def test_kickoff_form_keeps_people_picker_and_prefill(contracts_dir):
+    card = render(load_template(contracts_dir, "kickoff_form"), SAMPLES["kickoff_form"])
+    inputs = {i["id"]: i for i in card["body"] if i.get("type", "").startswith("Input.")}
+    assert inputs["members"]["choices.data"]["dataset"] == "graph.microsoft.com/users"
+    assert inputs["project_name"]["value"] == "Project Unicorn" and inputs["project_name"]["isRequired"] is True
+    required = {k for k, i in inputs.items() if i.get("isRequired")}
+    assert required == {"project_name", "customer_name", "start_date", "go_live_date", "products", "proposal"}

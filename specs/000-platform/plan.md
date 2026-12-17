@@ -80,7 +80,7 @@ renders the structured answer as an Adaptive Card. Writes happen only in
 | Step | Label | What happens |
 |---|---|---|
 | 1 | [Code] | Verify the activity (Agents SDK). Build `Caller(user_oid, tenant_id)` from `activity.from_property.aad_object_id`; reject other tenants. |
-| 2 | [Code] | Resolve the project: channel → `project.m365_group_id`; chat → caller's projects; ambiguous → `project_picker` card. |
+| 2 | [Code] | Resolve the project: channel → `project.channel_id`; chat → caller's projects; none or ambiguous → `project_picker` card. |
 | 3 | [Code] | Load roles; no role → "I don't have any projects for you" and stop. |
 | 4 | [Code] | Build the model input: the user's text, plus a **context block** (caller display name, role, project, surface) that is *descriptive only*. Untrusted content goes in `<untrusted_content>` blocks. |
 | 5 | [AI] | Foundry agent reasons and calls tools. |
@@ -94,9 +94,14 @@ renders the structured answer as an Adaptive Card. Writes happen only in
 
 | Permission | Type | Why | Scope limit |
 |---|---|---|---|
-| `Tasks.ReadWrite.All` | Application | Read plan tasks; create tasks; write the *Why* note | **R-02**: confirm Planner app-only support in the tenant; fallback is delegated via the protected account from the brief |
-| `GroupMember.Read.All` | Application | Check project group membership drift against `project_role` | read only |
-| `Sites.Selected` | Application | Read project SharePoint libraries for ingestion | `read` granted per project site only |
+| `Tasks.ReadWrite.All` | Application | Read plan tasks; create plans (kickoff), buckets and tasks; write the *Why* note | **R-02**, **R-17**: confirm Planner app-only support in the tenant; fallback is delegated via the protected account from the brief |
+| `GroupMember.Read.All` | Application | Check who may start projects (`MILES_PM_GROUP_ID`) | read only |
+| `Channel.Create` | Application | Create each project's channel at kickoff (`002`) | used only by `approvals.apply()` for an approved Kickoff |
+| `Channel.Delete.All` | Application | Undo a failed kickoff | only for channels recorded in that kickoff's progress |
+| `TeamsTab.Create` | Application | Pin the project's Planner plan in its channel | kickoff only |
+| `TeamMember.ReadWrite.All` | Application | Add the people the PM named to the delivery team (and remove them if a kickoff fails) | kickoff only; people come only from the PM's form |
+| `ChannelMember.ReadWrite.All` | Application | Private project channels only (R-17) | kickoff only |
+| `Sites.Selected` | Application | Read project files for ingestion; create the project folders and file the documents | `write` granted on the **delivery team's site only** |
 | `Mail.ReadWrite` | Application | Read the intake mailbox; move processed mail | Exchange **RBAC for Applications** scoped to the intake mailbox only (R-03) |
 | `ChannelMessage.Read.Group` | Teams RSC (manifest) | Decision capture reads channel messages | only teams where Miles is installed |
 | Bot Service | – | Send messages and cards | single-tenant bot |
@@ -106,8 +111,10 @@ They hold no project role, so they cannot approve anything (FR-PLT-002).
 
 ## Email intake (FR-PLT-015)
 
-1. An Exchange mail-flow rule Bcc's mail sent to any project address
-   (`phoenix@…`, `unicorn@…`) to the shared mailbox `miles-intake@…` (R-03).
+1. Projects created by Miles get a plus address on the intake mailbox
+   (`miles-intake+unicorn@…`), so their mail arrives there directly, with no admin step per
+   project (R-17). Older projects with their own group address (`phoenix@…`) keep the
+   Exchange mail-flow rule that Bcc's their mail to `miles-intake@…` (R-03).
 2. Every minute, the Logic App calls `/api/jobs/intake-poll`. The service reads unread
    mail through Graph, maps `To`/`Cc` to `project.intake_address`, and stores an `Email`
    Evidence row with the body stripped to text and capped at 8,000 characters.

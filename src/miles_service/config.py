@@ -55,6 +55,8 @@ class Settings:
     intake_mailbox: str
     job_caller_object_id: str            # the scheduler Logic Apps' managed identity
     job_audience: str = ""              # audience of the scheduler's token (api://<bot app id>)
+    delivery_team_id: str = ""          # the Team where Miles creates one channel per project (002)
+    pm_group_id: str = ""               # Entra group whose members may start projects (002)
     appinsights_connection_string: str | None = None
     proposal_ttl_hours: int = 72
     match_confident_score: float = 0.75
@@ -76,6 +78,8 @@ class Settings:
             intake_mailbox=_req(env, "MILES_INTAKE_MAILBOX"),
             job_caller_object_id=_req(env, "MILES_JOB_CALLER_OBJECT_ID"),
             job_audience=env.get("MILES_JOB_AUDIENCE", ""),
+            delivery_team_id=env.get("MILES_DELIVERY_TEAM_ID", ""),
+            pm_group_id=env.get("MILES_PM_GROUP_ID", ""),
             appinsights_connection_string=env.get("APPLICATIONINSIGHTS_CONNECTION_STRING") or None,
             proposal_ttl_hours=int(env.get("MILES_PROPOSAL_TTL_HOURS", "72")),
             match_confident_score=float(env.get("MATCH_CONFIDENT_SCORE", "0.75")),

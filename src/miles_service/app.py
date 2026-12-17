@@ -65,13 +65,15 @@ async def on_reject(context: TurnContext, state: TurnState, data: Any) -> Any:
 
 @AGENT_APP.adaptive_card.action_execute(re.compile(
     r"^(confirmMatch|pickProject|proposeRevert|proposeDigestLinks|digestOptOut"
-    r"|checkReadiness|proposeUnlink|muteAlerts|alertsOptIn|alertsOptOut|refresh\w+)$"))
+    r"|checkReadiness|proposeUnlink|muteAlerts|alertsOptIn|alertsOptOut"
+    r"|submitKickoffForm|editKickoffForm|cancelKickoff|refresh\w+)$"))
 async def on_other_verbs(context: TurnContext, state: TurnState, data: Any) -> Any:
     """confirmMatch (001 turn 2), pickProject (FR-PLT-003), proposeRevert (FR-PLT-009),
     proposeDigestLinks (FR-DIG-004), digestOptOut (FR-DIG-007), checkReadiness and
     proposeUnlink (FR-ALR-006, FR-ALR-009), muteAlerts / alertsOptIn / alertsOptOut
-    (FR-ALR-008), refresh* (R-08 approver view)."""
-    raise NotImplementedError("T102, T008, T504, T506, T804, T805")
+    (FR-ALR-008), submitKickoffForm / editKickoffForm / cancelKickoff (FR-KO-010, FR-KO-011),
+    refresh* (R-08 approver view)."""
+    raise NotImplementedError("T102, T008, T504, T506, T804, T805, T210, T211")
 
 
 @jwt_authorization_decorator  # Bot Framework token check for /api/messages only

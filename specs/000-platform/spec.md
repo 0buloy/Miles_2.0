@@ -125,9 +125,11 @@ The team can move Miles to another Azure subscription (or tenant) without code c
 - **FR-PLT-002**: Roles MUST come from `ProjectRole` (PM, DeputyPM, Member) only; there
   are no organisation-wide roles. A caller with no role gets no project data. Guests and agent admins have no
   approval rights unless they hold a project role.
-- **FR-PLT-003**: The project MUST be resolved in code: from the Team→project mapping in
-  channels, and from the caller's projects in 1:1 and group chats. If it is ambiguous,
-  Miles asks with a single-choice card.
+- **FR-PLT-003**: The project MUST be resolved in code: in a channel, from the
+  channel→project mapping (each project has its own channel in the delivery team, `002`);
+  in 1:1 and group chats, from the caller's projects. In a channel that belongs to no
+  project (for example the delivery team's General), or if it is ambiguous, Miles asks
+  with a single-choice card.
 - **FR-PLT-004**: Every tool executor MUST authorise (caller, project, action) before it
   reads or writes, and MUST return a structured `access_denied` error otherwise.
 - **FR-PLT-005**: Knowledge search MUST be filtered server-side to the resolved project.
@@ -160,7 +162,9 @@ The team can move Miles to another Azure subscription (or tenant) without code c
   The app identity MUST hold only the Graph permissions listed in `plan.md`.
 - **FR-PLT-015**: Email intake MUST read only the shared intake mailbox, and the job
   endpoints that trigger it MUST authenticate their caller (the Logic App's managed
-  identity). Intake maps the recipient address to a project, stores the email as Evidence,
+  identity). Each project's address is the intake mailbox with a plus address
+  (`miles-intake+unicorn@…`, set at kickoff). Intake maps the recipient address to a
+  project, stores the email as Evidence,
   and starts the change-impact flow (`001`). Mail to an unknown address is moved aside and
   logged, with no reply.
 - **FR-PLT-016**: Proactive messages MUST go only to approvers of a proposal and to PMs

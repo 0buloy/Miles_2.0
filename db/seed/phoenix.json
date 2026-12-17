@@ -2,13 +2,18 @@
   "project": {
     "project_id": "phoenix",
     "name": "Project Phoenix",
+    "status": "Active",
+    "channel_name": "Project Phoenix",
+    "channel_type": "standard",
+    "planner_plan": "Project Phoenix",
     "intake_address": "phoenix@contoso.example",
     "product_tags": "exchange-online,teams,intune,entra-id,purview",
     "customer_terms": [
       "Fabrikam",
       "Fabrikam Retail"
     ],
-    "baseline": "CR-001"
+    "baseline": "CR-001",
+    "_note": "Older project with its own group address (phoenix@) kept through the mail-flow rule. seed.py creates its channel and plan in the delivery team."
   },
   "requirements": [
     {

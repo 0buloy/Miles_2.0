@@ -22,6 +22,7 @@ finding can stop the build.
 | R-14 | [VERIFY] | Azure SQL driver with managed identity on App Service |
 | R-15 | Decided | Structured answer plus function calls |
 | R-16 | [VERIFY] | Planner change notifications or delta with app permissions |
+| R-17 | [VERIFY] | Kickoff workspace: channels, plans, tabs, folders and plus addresses with app permissions |
 
 ---
 
@@ -102,8 +103,9 @@ finding can stop the build.
   Miles was @mentioned in (reply chain only), or from text the PM pastes.
 
 ### R-10 · SharePoint ingestion with `Sites.Selected` [VERIFY]
-- **Day-1 check**: an admin grants `read` on the Phoenix and Unicorn sites to the app
-  (`POST /sites/{id}/permissions`), and the app lists the library's files.
+- **Day-1 check**: an admin grants `write` on the delivery team's site to the app
+  (`POST /sites/{id}/permissions`), and the app lists the library's files and creates a
+  folder in a channel's folder.
 - **Fallback**: upload the demo documents to the index directly from `db/seed/`.
 
 ### R-11 · Who approves shared lessons (decided)
@@ -139,4 +141,24 @@ finding can stop the build.
 - **Decided default**: poll every 15 minutes in `planner-sync` and compare etags
   (`008`). If an app-only push or delta works, it replaces only the listing step.
 - **Owner**: Data lead.
+
+### R-17 · Kickoff workspace with app permissions [VERIFY]
+- **Questions** (`002`):
+  1. Can the app create a **standard channel** in the delivery team, add team members,
+     create a **Planner plan** owned by the team's group, and pin it as a **tab** in the
+     channel, all with application permissions?
+  2. For a **private channel**: can the app create it with the PM as owner, and can it
+     reach the private channel's own SharePoint site (`Sites.Selected` needs a grant per
+     site) and pin a Planner tab there?
+  3. How many channels can the delivery team hold (deleted channels count for a while),
+     and what should happen near the limit?
+  4. Is **plus addressing** on for the intake mailbox, so `miles-intake+unicorn@…` arrives
+     with the original `To` header?
+- **Day-1 check**: run the kickoff steps by hand with the app token against a test team;
+  send mail to a plus address.
+- **Fallbacks**: (1) standard channels only, with the plan created by the protected
+  account; (2) private channels off (the form only offers standard); (3) a second delivery
+  team, chosen by setting; (4) the brief's per-project group address with the mail-flow
+  rule.
+- **Owner**: Foundry agent & Teams app lead, with the tenant admin.
 

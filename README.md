@@ -7,7 +7,7 @@ decision, prerequisite, risk or lesson behind each task. With those links Miles 
 | Ask Miles | You get | Spec |
 |---|---|---|
 | "The customer wants SSO for contractors too. What does that affect?" (or forward the email) | The matched requirement, the traced impact with sources and gaps, and one proposal to approve | [001](specs/001-change-impact/spec.md) |
-| "@Miles kick off Unicorn from the proposal and BOM" | Draft requirements, prerequisites, milestones and linked Planner tasks, with lessons from past projects | [002](specs/002-kickoff/spec.md) |
+| "@Miles kick off a new project" | A kickoff form ([template](docs/kickoff-template.md)); after one Approve, the project's own channel, Planner plan with dated tasks, linked requirements, prerequisites and risks (with lessons from past projects), folders, roles and project email | [002](specs/002-kickoff/spec.md) |
 | "Are we ready for UAT?" | Red / Amber / Green, computed in code, with the reasons and fixes to approve | [003](specs/003-milestone-readiness/spec.md) |
 | "@Miles capture the decisions from this channel" | Decision records linked to what they affect, proposed to the PM | [004](specs/004-decision-capture/spec.md) |
 | *(weekly, opt-in)* | A digest of Planner tasks with no *why*, with suggested links | [005](specs/005-unlinked-digest/spec.md) |

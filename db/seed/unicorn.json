@@ -2,27 +2,31 @@
   "project": {
     "project_id": "unicorn",
     "name": "Project Unicorn",
-    "intake_address": "unicorn@contoso.example",
+    "status": "Draft",
+    "intake_address": null,
     "product_tags": "entra-id,intune",
     "customer_terms": [
       "Tailspin Toys",
       "Tailspin"
     ],
-    "baseline": null
+    "baseline": null,
+    "_note": "Draft: created when Dana submitted the kickoff form. Channel, plan, folders and the address miles-intake+unicorn@contoso.example are created on Approve (EV-KO-08)."
   },
-  "_note": "Unicorn starts empty: the demo kicks it off from documents/unicorn_proposal.md and documents/unicorn_bom.csv.",
+  "_note": "Unicorn is waiting for kickoff: the form is filled in (kickoff_form) and the documents are in the delivery team's Kickoff folder.",
   "evidence": [
     {
       "code": "EV-0001",
       "kind": "Document",
       "title": "Unicorn proposal.docx",
-      "file": "documents/unicorn_proposal.md"
+      "file": "documents/unicorn_proposal.md",
+      "location": "Delivery Projects › General › Kickoff"
     },
     {
       "code": "EV-0002",
       "kind": "Document",
       "title": "Unicorn BOM.xlsx",
-      "file": "documents/unicorn_bom.csv"
+      "file": "documents/unicorn_bom.csv",
+      "location": "Delivery Projects › General › Kickoff"
     }
   ],
   "change_requests": [
@@ -33,5 +37,77 @@
       "title": "Fixture: open proposal for access tests",
       "expires_at": "2027-12-31T00:00:00Z"
     }
-  ]
+  ],
+  "roles": {
+    "dana": "PM",
+    "ken": "Member"
+  },
+  "kickoff_form": {
+    "project_name": "Project Unicorn",
+    "customer_name": "Tailspin Toys",
+    "start_date": "2027-01-11",
+    "go_live_date": "2027-04-02",
+    "products": "entra-id, intune",
+    "proposal": "Kickoff/Unicorn proposal.docx",
+    "bom": "Kickoff/Unicorn BOM.xlsx",
+    "deputy": "",
+    "members": "ken",
+    "phase_leads": "Build=ken",
+    "other_customer_terms": "Tailspin",
+    "channel_type": "standard",
+    "weekly_link_check": "true",
+    "change_alerts": "true",
+    "notes": "Pilot users are in the head office."
+  },
+  "expected_workspace": {
+    "channel": "Project Unicorn",
+    "channel_type": "standard",
+    "plan": "Project Unicorn",
+    "members_added": [
+      "ken"
+    ],
+    "buckets": [
+      "Design",
+      "Build",
+      "Pilot",
+      "Rollout"
+    ],
+    "phase_dates": {
+      "Design": [
+        "2027-01-11",
+        "2027-01-29"
+      ],
+      "Build": [
+        "2027-02-01",
+        "2027-03-05"
+      ],
+      "Pilot": [
+        "2027-03-08",
+        "2027-03-19"
+      ],
+      "Rollout": [
+        "2027-03-22",
+        "2027-04-02"
+      ]
+    },
+    "milestone_dates": {
+      "Design sign-off": "2027-01-29",
+      "Pilot complete": "2027-03-19",
+      "Go-live": "2027-04-02"
+    },
+    "build_tasks_assigned_to": "ken",
+    "folders": [
+      "01 Proposal",
+      "02 Design",
+      "03 Build",
+      "04 Test",
+      "05 Handover"
+    ],
+    "filed_in_01_proposal": [
+      "Unicorn proposal.docx",
+      "Unicorn BOM.xlsx"
+    ],
+    "intake_address": "miles-intake+unicorn@contoso.example",
+    "project_status_after": "Active"
+  }
 }

@@ -25,32 +25,69 @@
   "bots": [
     {
       "botId": "${{BOT_ID}}",
-      "scopes": ["personal", "team"],
+      "scopes": [
+        "personal",
+        "team"
+      ],
       "supportsFiles": false,
       "isNotificationOnly": false,
       "commandLists": [
         {
-          "scopes": ["personal"],
+          "scopes": [
+            "personal"
+          ],
           "commands": [
-            { "title": "What does this affect?", "description": "Describe a change; Miles finds the requirement and traces the impact." },
-            { "title": "Are we ready for UAT?", "description": "Readiness of a milestone: open prerequisites, blockers and risks." },
-            { "title": "What changed since kickoff?", "description": "Approved changes with reasons, sources and approvers." },
-            { "title": "Lessons about SSO", "description": "Approved lessons from past projects." }
+            {
+              "title": "Kick off a new project",
+              "description": "Miles sends the kickoff form, then creates the channel, plan, tasks and folders when you approve."
+            },
+            {
+              "title": "What does this affect?",
+              "description": "Describe a change; Miles finds the requirement and traces the impact."
+            },
+            {
+              "title": "Are we ready for UAT?",
+              "description": "Readiness of a milestone: open prerequisites, blockers and risks."
+            },
+            {
+              "title": "What changed since kickoff?",
+              "description": "Approved changes with reasons, sources and approvers."
+            },
+            {
+              "title": "Lessons about SSO",
+              "description": "Approved lessons from past projects."
+            }
           ]
         },
         {
-          "scopes": ["team"],
+          "scopes": [
+            "team"
+          ],
           "commands": [
-            { "title": "capture decisions", "description": "Propose decision records from this channel's recent messages." },
-            { "title": "kick off from proposal", "description": "Draft records, links and Planner tasks from the proposal and BOM." },
-            { "title": "close out", "description": "Draft lessons from occurred risks and late prerequisites." }
+            {
+              "title": "capture decisions",
+              "description": "Propose decision records from this channel's recent messages."
+            },
+            {
+              "title": "kick off a new project",
+              "description": "Kickoff form, then a new channel with plan, tasks and folders on approval."
+            },
+            {
+              "title": "close out",
+              "description": "Draft lessons from occurred risks and late prerequisites."
+            }
           ]
         }
       ]
     }
   ],
-  "permissions": ["identity", "messageTeamMembers"],
-  "validDomains": ["${{MILES_HOSTNAME}}"],
+  "permissions": [
+    "identity",
+    "messageTeamMembers"
+  ],
+  "validDomains": [
+    "${{MILES_HOSTNAME}}"
+  ],
   "webApplicationInfo": {
     "id": "${{BOT_ID}}",
     "resource": "api://${{BOT_ID}}"
@@ -58,7 +95,10 @@
   "authorization": {
     "permissions": {
       "resourceSpecific": [
-        { "name": "ChannelMessage.Read.Group", "type": "Application" }
+        {
+          "name": "ChannelMessage.Read.Group",
+          "type": "Application"
+        }
       ]
     }
   }

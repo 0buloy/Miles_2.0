@@ -49,7 +49,7 @@ class TurnResult:
 
 
 def allowed_tools_for(turn: TurnInput) -> frozenset[str]:
-    """Members, PMO and System never get propose_changes (FR-IMP-009, 005 plan)."""
+    """Members and System never get propose_changes (FR-IMP-009, 005 plan)."""
     role = turn.caller.role_in(turn.project_id)
     return ALL_TOOLS if role in (Role.PM, Role.DEPUTY_PM) else READ_ONLY_TOOLS
 
@@ -57,8 +57,6 @@ def allowed_tools_for(turn: TurnInput) -> frozenset[str]:
 def context_block(turn: TurnInput) -> str:
     """Descriptive context written by code. The model is told this is the only truth about the caller."""
     role = turn.caller.role_in(turn.project_id)
-    if role is None and Role.PMO in turn.caller.org_roles:
-        role = Role.PMO
     lines = [
         "<context>",
         f"caller: {turn.caller.display_name}",

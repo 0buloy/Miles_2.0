@@ -13,7 +13,6 @@ Microsoft Graph when an answer needs them.
 |---|---|---|---|
 | `project` | slug (`phoenix`) | One per M365 group / Team / Planner plan | `m365_group_id`, `planner_plan_id`, `intake_address`, `product_tags`, `customer_terms` (JSON, for redaction), `baseline_at` |
 | `project_role` | – | Who is PM, DeputyPM or Member of a project | `(project_id, user_oid)`, `role` |
-| `org_role` | – | Cross-project roles (PMO) | `(user_oid, role)` |
 | `evidence` | `EV-0001` | The source behind a citation: document, email, chat or channel message | `kind`, `uri`, `excerpt`, `external_id` (for de-duplication) |
 | `requirement` | `REQ-004` | What the customer asked for | `status`: Active, Changed, Removed, Superseded |
 | `prerequisite` | `PRE-007` | What must be true before work can proceed | `owner_side` (Us, Customer, ThirdParty), `waived`. **No status**: it is met when its satisfying tasks are complete in Planner. |
@@ -21,7 +20,7 @@ Microsoft Graph when an answer needs them.
 | `risk` | `RSK-002` | What could go wrong | `likelihood` and `impact` (1–5), `score` (computed), `status`: Open, Closed, Occurred |
 | `milestone` | `MS-03` | A named point in the plan (e.g. *UAT start*) | `planner_task_id` (the Planner task that carries the date) |
 | `task` | `TSK-012` | Mirror of a Planner task, for linking | `planner_task_id`, `title_cache`, `deleted_in_planner`, `created_by_cr_id` (NULL = created directly in Planner) |
-| `lesson` | `LES-0007` | A reusable lesson, shared across projects once approved | tags: `product_tag`, `phase_tag`, `issue_type_tag`; `status`: Draft, PMReviewed, Approved, Rejected; `redacted` |
+| `lesson` | `LES-0007` | A reusable lesson, shared across projects once approved | tags: `product_tag`, `phase_tag`, `issue_type_tag`; `status`: Draft, Approved, Rejected; `redacted`; `approved_by_oid` (the PM who shared it) |
 | `link` | – | One typed edge between two records | `(from_type, from_id) → (to_type, to_id)`, `link_type`, `created_by_cr_id`, `removed_at` (soft delete) |
 | `change_request` | `CR-012` | Every proposal, its decision and its effect. **The audit trail.** | `kind`, `operations` (JSON), `base_versions`, `status`, `before_after`, `idempotency_key`, `expires_at` |
 | `conversation_ref` | – | Where Miles may send proactive messages | `reference`, `digest_opt_in` |
@@ -79,8 +78,7 @@ Approver per `kind`:
 | kind | Approver |
 |---|---|
 | ChangeImpact, Kickoff, DecisionCapture, LinkSuggestion, ReadinessFix, Revert | PM or DeputyPM of the project |
-| LessonDraft | PM or DeputyPM of the source project (moves the lesson to PMReviewed) |
-| LessonShare | PMO (moves the lesson to Approved; it must already be redacted) |
+| LessonDraft | PM or DeputyPM of the source project. One approval: the lessons the PM ticks become Approved (shared with all projects; they must already be redacted), the others become Rejected |
 
 ## Operation types (`change_request.operations`)
 

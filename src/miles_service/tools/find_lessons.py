@@ -1,7 +1,7 @@
 """Executor for `find_lessons`. Contract: specs/000-platform/contracts/tools/find_lessons.json.
 
 Queries miles-lessons with the filter status eq 'Approved' in code. With a null
-project_id (PMO only) it searches all approved lessons.
+project_id (PM or deputy of any project) it searches all approved lessons.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """Who is asking, and what they may do (FR-PLT-001 … FR-PLT-004, Constitution III).
 
 The caller comes only from the verified Teams activity. Roles come only from
-SQL (project_role, org_role). Nothing here reads message text or model output.
+SQL (project_role). Nothing here reads message text or model output.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ class Role(StrEnum):
     PM = "PM"
     DEPUTY_PM = "DeputyPM"
     MEMBER = "Member"
-    PMO = "PMO"
     SYSTEM = "System"
 
 
@@ -24,8 +23,7 @@ class Action(StrEnum):
     READ = "read"                         # read tools on one project
     PROPOSE = "propose"                   # propose_changes
     APPROVE = "approve"                   # approve a project proposal
-    APPROVE_LESSON_SHARE = "approve_lesson_share"
-    READ_SHARED_LESSONS = "read_shared_lessons"   # approved lessons without a project
+    READ_SHARED_LESSONS = "read_shared_lessons"   # approved lessons from all projects, without a project
 
 
 PROJECT_APPROVERS = frozenset({Role.PM, Role.DEPUTY_PM})
@@ -37,9 +35,8 @@ APPROVAL_ACTION_BY_KIND: Mapping[str, Action] = {
     "DecisionCapture": Action.APPROVE,
     "LinkSuggestion": Action.APPROVE,
     "ReadinessFix": Action.APPROVE,
-    "LessonDraft": Action.APPROVE,
+    "LessonDraft": Action.APPROVE,     # the PM shares close-out lessons with all projects (007)
     "Revert": Action.APPROVE,
-    "LessonShare": Action.APPROVE_LESSON_SHARE,
 }
 
 
@@ -53,7 +50,6 @@ class Caller:
     tenant_id: str
     display_name: str
     project_roles: Mapping[str, Role] = field(default_factory=dict)
-    org_roles: frozenset[Role] = frozenset()
     system_project: str | None = None     # set only for System callers (jobs)
 
     @property
@@ -72,8 +68,8 @@ class Caller:
         return sorted(self.project_roles)
 
 
-RoleLookup = Callable[[str], tuple[str, Mapping[str, Role], frozenset[Role]]]
-"""user_oid -> (display_name, {project_id: role}, org_roles). Backed by SQL."""
+RoleLookup = Callable[[str], tuple[str, Mapping[str, Role]]]
+"""user_oid -> (display_name, {project_id: role}). Backed by SQL."""
 
 
 def caller_from_activity(activity: Any, expected_tenant_id: str, lookup_roles: RoleLookup) -> Caller:
@@ -90,13 +86,12 @@ def caller_from_activity(activity: Any, expected_tenant_id: str, lookup_roles: R
         raise AccessDenied("The activity has no Entra object ID.")
     if not tenant_id or tenant_id.lower() != expected_tenant_id.lower():
         raise AccessDenied("The activity is from another tenant.")
-    display_name, project_roles, org_roles = lookup_roles(user_oid)
+    display_name, project_roles = lookup_roles(user_oid)
     return Caller(
         user_oid=user_oid,
         tenant_id=tenant_id,
         display_name=display_name,
         project_roles=dict(project_roles),
-        org_roles=frozenset(org_roles),
     )
 
 
@@ -111,10 +106,10 @@ def is_allowed(caller: Caller, project_id: str | None, action: Action) -> bool:
         return role is not None
     if action in (Action.PROPOSE, Action.APPROVE):
         return role in PROJECT_APPROVERS
-    if action is Action.APPROVE_LESSON_SHARE:
-        return not caller.is_system and Role.PMO in caller.org_roles
     if action is Action.READ_SHARED_LESSONS:
-        return not caller.is_system and (Role.PMO in caller.org_roles or bool(caller.project_roles))
+        # Asking across projects (no project) is for project managers only; members ask
+        # within their project. Only approved, redacted lessons are ever returned.
+        return not caller.is_system and any(r in PROJECT_APPROVERS for r in caller.project_roles.values())
     return False
 
 

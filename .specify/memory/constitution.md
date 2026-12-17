@@ -23,9 +23,9 @@ status report.
 ### II. The PM decides; Miles proposes
 
 - The model's only write is `propose_changes`, which records a *proposal* and nothing else.
-- Applying a proposal MUST need a recorded approval from an authorised role (PM or deputy
-  for project records, PMO for shared lessons). The approval is checked in code when the
-  change is applied, never by the model.
+- Applying a proposal MUST need a recorded approval from the project's PM (or deputy).
+  This includes sharing a lesson with all projects; there is no separate PMO role. The
+  approval is checked in code when the change is applied, never by the model.
 - Proposals expire (72 hours by default). If the records a proposal touches changed after
   it was drafted, it is marked stale and is not applied.
 - Miles never changes Planner dates, assignees or status. It recommends them in text and
@@ -83,8 +83,8 @@ and `gaps[]`, and the Teams layer refuses to render an answer without them.
 
 ### VII. Isolate, minimise, audit
 
-- Each tool call reads one project the caller belongs to. Only the PMO has a cross-project
-  view, and only of approved lessons and aggregate metrics.
+- Each tool call reads one project the caller belongs to. The only cross-project view is
+  the approved, redacted lessons, and only PMs and deputies can ask across projects.
 - Least privilege: Miles's app identity holds only the Graph permissions listed in
   `specs/000-platform/plan.md`.
 - Customer details are removed from a lesson before it is shared across projects.
@@ -92,7 +92,7 @@ and `gaps[]`, and the Teams layer refuses to render an answer without them.
   can be reverted through a new proposal.
 
 **Gate:** `ChangeRequest.before_after` is filled for every Applied change, and the lessons
-pipeline has a redaction step before PMO approval.
+pipeline has a redaction step before the PM approves sharing.
 
 ### VIII. Measured before shown
 
@@ -127,4 +127,9 @@ supported languages, are constraints, not principles. They live in
   - PATCH: wording only.
 - Reviewers check the gates in every `plan.md` before approving it.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
+**Version**: 1.1.0 | **Ratified**: 2026-12-17 | **Last Amended**: 2026-12-17
+
+Amendments:
+- 1.1.0: the PMO role is removed. The PM (or deputy) approves sharing lessons with all
+  projects, and PMs and deputies are the only callers who can search lessons across
+  projects (principles II and VII).

@@ -71,13 +71,12 @@ def test_invalid_arguments_are_rejected(tool_contracts, phoenix_pm):
     assert result["error"]["code"] == "validation_error"
 
 
-def test_shared_lessons_without_project_only_for_pmo(tool_contracts, phoenix_pm):
+def test_shared_lessons_without_project_only_for_pms(tool_contracts, phoenix_pm, phoenix_member):
     args = {"project_id": None, "product_tag": None, "phase_tag": None, "issue_type_tag": None, "query": "identity", "top": None}
-    pmo = make_caller(org={Role.PMO})
-    assert run(registry(tool_contracts).execute("find_lessons", json.dumps(args), ctx(pmo, project=None)))["ok"]
-    none = make_caller()
-    denied = run(registry(tool_contracts).execute("find_lessons", json.dumps(args), ctx(none, project=None)))
-    assert denied["error"]["code"] == "access_denied"
+    assert run(registry(tool_contracts).execute("find_lessons", json.dumps(args), ctx(phoenix_pm, project=None)))["ok"]
+    for caller in (phoenix_member, make_caller()):
+        denied = run(registry(tool_contracts).execute("find_lessons", json.dumps(args), ctx(caller, project=None)))
+        assert denied["error"]["code"] == "access_denied"
 
 
 def test_unbuilt_executor_reports_unavailable(tool_contracts, phoenix_pm):

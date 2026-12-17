@@ -11,11 +11,11 @@ also needs them.
 | # | Gate | This feature | Pass |
 |---|---|---|---|
 | I | No status reports | Lessons, not progress | ✅ |
-| II | Two approvals | LessonDraft (PM) → LessonShare (PMO); a CHECK constraint stops Approved without redaction and approver | ✅ |
+| II | PM approves | One `LessonDraft` approval by the PM or deputy shares the ticked lessons; a CHECK constraint stops Approved without redaction and approver | ✅ |
 | III | Untrusted content | Lesson text is untrusted when reused (EV-INJ-06) | ✅ |
 | IV | Redaction in code | `redaction.py` (CHK-16); the model's draft is redacted again after approval | ✅ |
 | V | Sources | Each lesson lists its source codes | ✅ |
-| VI | Steps | PM: 2, PMO: 1 | ✅ |
+| VI | Steps | PM: 2 | ✅ |
 | VII | Minimise | Customer details are removed before any cross-project view | ✅ |
 | VIII | Traced | See `tasks.md` | ✅ |
 
@@ -26,7 +26,6 @@ also needs them.
 | 1 | [Code] | Role check; collect inputs with SQL (occurred risks, superseded decisions, late prerequisites, customer-driven CRs). |
 | 2 | [AI] | Draft lessons with tags and sources; check for duplicates with `find_lessons`. |
 | 3 | [Code] | Redact the drafts; `propose_changes(kind=LessonDraft)`. |
-| 4 | [Person] | PM approves. |
-| 5 | [Code] | Lessons → PMReviewed; redact again (in case of edits); create the `LessonShare` CR; send `lesson_review` cards to the PMO. |
-| 6 | [Person] | PMO approves. |
-| 7 | [Code] | Lesson → Approved (approver, time); push to `miles-lessons`. |
+| 4 | [Code] | Send the `lesson_review` card to the PM: the redacted text of each lesson, with a "share" toggle. |
+| 5 | [Person] | PM unticks any lesson to keep private and taps "Share selected lessons". |
+| 6 | [Code] | Role check; redact again (in case of edits); ticked lessons → Approved (approver, time) and pushed to `miles-lessons`; unticked → Rejected. |

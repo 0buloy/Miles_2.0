@@ -48,7 +48,7 @@ The result is the specs in `specs/` and the principles in `.specify/memory/const
 | **Milestone readiness**: "Are we ready for UAT?" | A green/amber/red answer with the open prerequisites, overdue blockers and risks, in seconds and read-only. It fits the name *Miles*. | `003` |
 | **Unlinked-task digest** | A weekly card listing tasks with no "why", with suggested links to approve in one tap. It keeps impact answers complete (the brief's risk "links are incomplete"). | `005` |
 | **Change log / baseline diff**: "What changed since kickoff and why?" | Ready-made input for steering meetings and change orders, built from the approval audit trail that already exists. | `006` |
-| **Close-out lesson drafting** | Grows the lessons library from real projects instead of a prepared set, with customer details removed and PMO approval. | `007` (spec only for the hackathon) |
+| **Close-out lesson drafting** | Grows the lessons library from real projects instead of a prepared set, with customer details removed and one PM approval to share. | `007` (spec only for the hackathon) |
 
 ### Missing design details
 - **Typed links** (`implements`, `requires`, `gates`, `threatens`, …) and a trace with
@@ -94,6 +94,5 @@ See `specs/000-platform/research.md` for each item, with its owner and fallback.
 2. Hackathon tenant or our own tenant (this decides how much setup is redone, see the
    portability section of `000-platform/quickstart.md`).
 3. Teams admin approval for a custom app in the demo tenant.
-4. Who the PMO approver is.
-5. Real lessons with names removed, or synthetic only.
-6. Pay-as-you-go Azure cost compared with Microsoft 365 Copilot licences (pitch only).
+4. Real lessons with names removed, or synthetic only.
+5. Pay-as-you-go Azure cost compared with Microsoft 365 Copilot licences (pitch only).

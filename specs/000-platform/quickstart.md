@@ -119,5 +119,5 @@ Everything in the list above, plus:
 - [ ] `Sites.Selected` grants.
 - [ ] Upload the Teams app (new bot ID in `appPackage/manifest.json` through the
       parameters) and get admin approval.
-- [ ] Re-map `project_role` and `org_role` to the new users' object IDs (`seed.py
+- [ ] Re-map `project_role` to the new users' object IDs (`seed.py
       --roles roles.<tenant>.json`).

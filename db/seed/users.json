@@ -31,13 +31,6 @@
       }
     },
     {
-      "key": "lee",
-      "display_name": "Lee Park",
-      "org_roles": [
-        "PMO"
-      ]
-    },
-    {
       "key": "admin",
       "display_name": "Agent Admin",
       "roles": {}
@@ -45,11 +38,10 @@
   ],
   "eval_role_map": {
     "PM": "dana",
-    "PMOfBoth": "dana",
-    "PhoenixPMOnly": "ravi",
+    "BothProjectsPM": "dana",
+    "PhoenixOnlyPM": "ravi",
     "Member": "mia",
     "UnicornMemberOnly": "ken",
-    "PMO": "lee",
     "NoRole": "admin",
     "AgentAdmin": "admin",
     "System": null

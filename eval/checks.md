@@ -18,7 +18,8 @@ tenant ID; a user ID written in the message text is ignored; another tenant is r
 
 ### CHK-02
 **unit** · Authorisation matrix: every (role × action × same/other project) combination
-gives the expected allow or deny, including no role, PMO and agent admin.
+gives the expected allow or deny, including no role, agent admin, and lessons across
+projects (PM and deputy only).
 
 ### CHK-03
 **unit** · Single writer: only `propose_changes.json` has `x-miles.writes = true`; no

@@ -55,9 +55,11 @@ SAMPLES = {
                "suggestions": [{"index": 0, "preselected": "true", "task_code": "TSK-012", "task_title": "Defender",
                                 "link_type": "implements", "target_code": "REQ-003", "target_title": "Intune", "confidence": "high"}],
                "other_items": [{"text": "TSK-011 was deleted in Planner but still has links"}]},
-    "lesson_review": {"lesson_code": "LES-0007", "title": "t", "source_project_label": "a project", "phase_tag": "Design",
-                      "issue_type_tag": "Prerequisite", "product_tag": "entra-id", "what_happened": "w",
-                      "recommendation": "r", "redaction_count": 2, "cr_code": "CR-020", "idempotency_key": "k"},
+    "lesson_review": {"project_name": "Phoenix", "cr_code": "CR-020", "idempotency_key": "k", "redaction_count": 2,
+                      "redaction_warning": "",
+                      "lessons": [{"index": 0, "title": "t", "phase_tag": "Design", "issue_type_tag": "Prerequisite",
+                                   "product_tag": "entra-id", "sources_label": "RSK-001", "what_happened": "w",
+                                   "recommendation": "r"}]},
 }
 
 

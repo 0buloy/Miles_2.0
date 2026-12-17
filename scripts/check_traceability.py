@@ -6,7 +6,7 @@ Checks, for every feature folder in specs/:
   2. Every row names at least one check (EV-* or CHK-*), and every row ID is defined in spec.md.
   3. Every EV-* named exists in eval/datasets/*.jsonl, and every CHK-* exists in eval/checks.md.
   4. Every evaluation case's fr_refs exist in some spec, and every case is used by some tasks.md.
-  5. Every user story states its PM (or PMO) steps, and there are at most 3.
+  5. Every user story states its PM steps, and there are at most 3.
 
 Exit code 0 when all pass, 1 otherwise. Standard library only.
 """
@@ -24,7 +24,7 @@ DEFINED = re.compile(rf"^- \*\*({REQ_ID})\*\*", re.MULTILINE)
 ROW = re.compile(rf"^\| ({REQ_ID}) \|(.*)\|(.*)\|\s*$", re.MULTILINE)
 CHECK_ID = re.compile(r"\b(EV-[A-Z]+-\d+|CHK-\d+)\b")
 STORY = re.compile(r"^### User Story (\d+)", re.MULTILINE)
-STEPS = re.compile(r"\*\*PMO? steps\*\*: (\d+)")
+STEPS = re.compile(r"\*\*PM steps\*\*: (\d+)")
 MAX_PM_STEPS = 3
 
 

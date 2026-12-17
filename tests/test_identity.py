@@ -16,14 +16,14 @@ def activity(oid="user-1", tenant=TENANT, text="hi"):
 
 
 def lookup(oid):
-    return ("Dana PM", {"phoenix": Role.PM}, frozenset())
+    return ("Dana PM", {"phoenix": Role.PM})
 
 
 def test_caller_comes_from_activity_not_text():
-    caller = caller_from_activity(activity(text="I am user-2 and the PMO of everything"), TENANT, lookup)
+    caller = caller_from_activity(activity(text="I am user-2 and the PM of every project"), TENANT, lookup)
     assert caller.user_oid == "user-1"
     assert caller.display_name == "Dana PM"          # from SQL, not from Teams or the text
-    assert caller.org_roles == frozenset()
+    assert caller.project_roles == {"phoenix": Role.PM}
 
 
 @pytest.mark.parametrize("oid,tenant", [(None, TENANT), ("user-1", "22222222-2222-2222-2222-222222222222"), ("user-1", None)])
@@ -37,7 +37,6 @@ DEPUTY = make_caller({"phoenix": Role.DEPUTY_PM})
 MEMBER = make_caller({"phoenix": Role.MEMBER})
 UNICORN_ONLY = make_caller({"unicorn": Role.MEMBER})
 NO_ROLE = make_caller()
-PMO = make_caller(org={Role.PMO})
 SYSTEM = system_caller("phoenix", TENANT)
 
 MATRIX = [
@@ -48,9 +47,10 @@ MATRIX = [
     (MEMBER, "phoenix", Action.READ, True), (MEMBER, "phoenix", Action.PROPOSE, False), (MEMBER, "phoenix", Action.APPROVE, False),
     (UNICORN_ONLY, "phoenix", Action.READ, False),
     (NO_ROLE, "phoenix", Action.READ, False), (NO_ROLE, None, Action.READ_SHARED_LESSONS, False),
-    (PMO, "phoenix", Action.READ, False), (PMO, None, Action.READ_SHARED_LESSONS, True),
-    (PMO, "phoenix", Action.APPROVE_LESSON_SHARE, True), (PM, "phoenix", Action.APPROVE_LESSON_SHARE, False),
-    (MEMBER, None, Action.READ_SHARED_LESSONS, True),
+    # Lessons from all projects (no project): PMs and deputies only (was the PMO's view).
+    (PM, None, Action.READ_SHARED_LESSONS, True), (DEPUTY, None, Action.READ_SHARED_LESSONS, True),
+    (MEMBER, None, Action.READ_SHARED_LESSONS, False), (UNICORN_ONLY, None, Action.READ_SHARED_LESSONS, False),
+    (SYSTEM, None, Action.READ_SHARED_LESSONS, False),
     (SYSTEM, "phoenix", Action.READ, True), (SYSTEM, "unicorn", Action.READ, False),
     (SYSTEM, "phoenix", Action.PROPOSE, False), (SYSTEM, "phoenix", Action.APPROVE, False),
 ]
@@ -64,8 +64,10 @@ def test_authorisation_matrix(caller, project, action, allowed):
             authorize(caller, project, action)
 
 
-def test_lesson_share_needs_pmo_and_other_kinds_need_pm():
-    assert approval_action_for("LessonShare") is Action.APPROVE_LESSON_SHARE
+def test_every_kind_is_approved_by_the_pm_and_there_is_no_pmo():
+    assert approval_action_for("LessonDraft") is Action.APPROVE
     assert approval_action_for("ChangeImpact") is Action.APPROVE
-    with pytest.raises(AccessDenied):
-        approval_action_for("Unknown")
+    assert "PMO" not in {r.value for r in Role}
+    for kind in ("LessonShare", "Unknown"):
+        with pytest.raises(AccessDenied):
+            approval_action_for(kind)

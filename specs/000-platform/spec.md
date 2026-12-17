@@ -122,8 +122,8 @@ The team can move Miles to another Azure subscription (or tenant) without code c
 - **FR-PLT-001**: The service MUST take the caller's identity from the verified Teams
   activity (Entra object ID and tenant ID) and MUST NOT take it from message text,
   content or model output.
-- **FR-PLT-002**: Roles MUST come from `ProjectRole` (PM, DeputyPM, Member) and `OrgRole`
-  (PMO). A caller with no role gets no project data. Guests and agent admins have no
+- **FR-PLT-002**: Roles MUST come from `ProjectRole` (PM, DeputyPM, Member) only; there
+  are no organisation-wide roles. A caller with no role gets no project data. Guests and agent admins have no
   approval rights unless they hold a project role.
 - **FR-PLT-003**: The project MUST be resolved in code: from the Team→project mapping in
   channels, and from the caller's projects in 1:1 and group chats. If it is ambiguous,
@@ -132,7 +132,8 @@ The team can move Miles to another Azure subscription (or tenant) without code c
   reads or writes, and MUST return a structured `access_denied` error otherwise.
 - **FR-PLT-005**: Knowledge search MUST be filtered server-side to the resolved project.
   Lessons MUST be returned only when their status is Approved, and the cross-project
-  lesson view is limited to approved, redacted lessons.
+  lesson view is limited to approved, redacted lessons and to callers who are PM or
+  deputy of at least one project.
 - **FR-PLT-006**: Untrusted content (emails, chat messages, documents, lesson text) MUST be
   passed to the model inside labelled `<untrusted_content>` blocks. Instructions found
   inside them MUST be ignored and reported in `gaps`.

@@ -26,9 +26,8 @@ def response_schema():
     return load_response_schema(CONTRACTS)
 
 
-def make_caller(roles: dict[str, Role] | None = None, org: set[Role] | None = None, name: str = "Dana") -> Caller:
-    return Caller(user_oid="aaaa", tenant_id=TENANT, display_name=name,
-                  project_roles=roles or {}, org_roles=frozenset(org or set()))
+def make_caller(roles: dict[str, Role] | None = None, name: str = "Dana") -> Caller:
+    return Caller(user_oid="aaaa", tenant_id=TENANT, display_name=name, project_roles=roles or {})
 
 
 @pytest.fixture

@@ -40,14 +40,6 @@ CREATE TABLE project_role (
     CONSTRAINT ck_project_role_role CHECK (role IN ('PM', 'DeputyPM', 'Member'))
 );
 
-CREATE TABLE org_role (
-    user_oid UNIQUEIDENTIFIER NOT NULL,
-    role NVARCHAR(20) NOT NULL,
-    display_name NVARCHAR(200) NOT NULL,
-    CONSTRAINT pk_org_role PRIMARY KEY (user_oid, role),
-    CONSTRAINT ck_org_role_role CHECK (role IN ('PMO'))
-);
-
 -- ---------------------------------------------------------------------------
 -- Evidence: the source behind every citation (Constitution V)
 -- ---------------------------------------------------------------------------
@@ -189,7 +181,7 @@ CREATE TABLE task (
     CONSTRAINT uq_task_planner UNIQUE (planner_task_id)
 );
 
--- Lessons are shared across projects once approved by the PMO.
+-- Lessons are shared across projects once the source project's PM approves them (007).
 CREATE TABLE lesson (
     lesson_id INT IDENTITY (1, 1) NOT NULL,
     code NVARCHAR(20) NOT NULL,                -- LES-0007 (global)
@@ -211,7 +203,7 @@ CREATE TABLE lesson (
     CONSTRAINT pk_lesson PRIMARY KEY (lesson_id),
     CONSTRAINT uq_lesson_code UNIQUE (code),
     CONSTRAINT fk_lesson_project FOREIGN KEY (source_project_id) REFERENCES project (project_id),
-    CONSTRAINT ck_lesson_status CHECK (status IN ('Draft', 'PMReviewed', 'Approved', 'Rejected')),
+    CONSTRAINT ck_lesson_status CHECK (status IN ('Draft', 'Approved', 'Rejected')),
     CONSTRAINT ck_lesson_phase CHECK (
         phase_tag IN ('Presales', 'Kickoff', 'Design', 'Build', 'Test', 'Deploy', 'Hypercare', 'Closeout')
     ),
@@ -346,7 +338,7 @@ CREATE TABLE change_request (
     CONSTRAINT ck_cr_kind CHECK (
         kind IN (
             'ChangeImpact', 'Kickoff', 'DecisionCapture', 'LinkSuggestion',
-            'ReadinessFix', 'LessonDraft', 'LessonShare', 'Revert'
+            'ReadinessFix', 'LessonDraft', 'Revert'
         )
     ),
     CONSTRAINT ck_cr_status CHECK (

@@ -12,7 +12,7 @@ decision, prerequisite, risk or lesson behind each task. With those links Miles 
 | "@Miles capture the decisions from this channel" | Decision records linked to what they affect, proposed to the PM | [004](specs/004-decision-capture/spec.md) |
 | *(weekly, opt-in)* | A digest of Planner tasks with no *why*, with suggested links | [005](specs/005-unlinked-digest/spec.md) |
 | "What changed since kickoff, and why?" | Every approved change with its reason, source and approver; scope delta | [006](specs/006-change-log/spec.md) |
-| "@Miles close out Phoenix" | Draft lessons, customer details removed, for PM and PMO approval | [007](specs/007-closeout-lessons/spec.md) |
+| "@Miles close out Phoenix" | Draft lessons with customer details removed; the PM picks which to share with all projects | [007](specs/007-closeout-lessons/spec.md) |
 
 **Miles proposes; the PM decides.** The model's only write is a proposal. A change is
 applied only when the project's PM taps *Approve* on the card, and the approval is checked

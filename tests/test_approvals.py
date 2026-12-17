@@ -41,7 +41,10 @@ def test_repeat_tap_is_idempotent_and_wrong_key_is_refused():
     assert check(pm, proposal=rejected) is Outcome.NOT_PROPOSED
 
 
-def test_lesson_share_needs_pmo():
-    share = Proposal(**{**PROPOSAL.__dict__, "kind": "LessonShare"})
-    assert check(make_caller({"phoenix": Role.PM}), proposal=share) is Outcome.WRONG_ROLE
-    assert check(make_caller(org={Role.PMO}), proposal=share) is Outcome.OK
+def test_pm_shares_lessons_in_one_approval():
+    draft = Proposal(**{**PROPOSAL.__dict__, "kind": "LessonDraft"})
+    assert check(make_caller({"phoenix": Role.PM}), proposal=draft) is Outcome.OK
+    assert check(make_caller({"phoenix": Role.MEMBER}), proposal=draft) is Outcome.WRONG_ROLE
+    assert check(make_caller({"unicorn": Role.PM}), proposal=draft) is Outcome.WRONG_ROLE
+    retired = Proposal(**{**PROPOSAL.__dict__, "kind": "LessonShare"})   # no second (PMO) approval any more
+    assert check(make_caller({"phoenix": Role.PM}), proposal=retired) is Outcome.WRONG_ROLE

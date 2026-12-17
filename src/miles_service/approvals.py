@@ -87,8 +87,9 @@ async def apply(caller: Caller, cr_code: str, idempotency_key: str, decision_not
          rolls back and the status becomes Failed with the error.
       6. Write before_after, set Applied and applied_at, push changed records to the
          miles-records index, and update the card in place (approval_result).
-      7. For LessonDraft: lessons -> PMReviewed, redact, create the LessonShare proposal
-         and send it to the PMO (007).
+      7. For LessonDraft: redact the lessons again, set the ones the PM ticked to Approved
+         (approved_by_oid, approved_at) and push them to miles-lessons; set the unticked
+         ones to Rejected (007, FR-CLO-005).
     """
     raise NotImplementedError("T014: approvals.apply")
 

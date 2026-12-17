@@ -16,7 +16,7 @@ finding can stop the build.
 | R-08 | [VERIFY] | Approver-only card view in channels |
 | R-09 | [VERIFY] | Reading channel messages for decision capture |
 | R-10 | [VERIFY] | SharePoint ingestion with `Sites.Selected` |
-| R-11 | Open | Who is the PMO approver |
+| R-11 | Decided | No PMO role: the PM approves shared lessons |
 | R-12 | Open | Real lessons (redacted) or synthetic only |
 | R-13 | Open (pitch) | Azure cost compared with Copilot licences |
 | R-14 | [VERIFY] | Azure SQL driver with managed identity on App Service |
@@ -105,13 +105,14 @@ finding can stop the build.
   (`POST /sites/{id}/permissions`), and the app lists the library's files.
 - **Fallback**: upload the demo documents to the index directly from `db/seed/`.
 
-### R-11 · PMO approver (open)
-- One named person (plus a backup), stored in `org_role`. Needed for `007` and for the
-  prepared lessons' approval record.
+### R-11 · Who approves shared lessons (decided)
+- There is no PMO role. The PM (or deputy) of the source project approves sharing a
+  lesson with all projects, on the close-out card (`007`). The prepared starter lessons
+  are approved by the demo PM when they are seeded.
 
 ### R-12 · Real or synthetic lessons (open)
 - Default: **synthetic only** for the hackathon. Real lessons need the redaction step
-  (`007`) and the PMO's agreement first.
+  (`007`) and the agreement of the PMs whose projects they come from.
 
 ### R-13 · Cost comparison (open, pitch only)
 - Measure tokens, Search, SQL and App Service cost over the evaluation run

@@ -1,0 +1,74 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "${cr_code} · ${title}",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${project_name} · waiting for the PM's approval",
+      "isSubtle": true,
+      "spacing": "None",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${summary}",
+      "wrap": true
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        {
+          "$data": "${impact_counts}",
+          "title": "${label}",
+          "value": "${count}"
+        }
+      ]
+    },
+    {
+      "type": "Container",
+      "$when": "${count(sources) > 0}",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Sources",
+          "weight": "Bolder",
+          "spacing": "Medium"
+        },
+        {
+          "type": "TextBlock",
+          "$data": "${sources}",
+          "text": "${code}: ${link_text}",
+          "wrap": true,
+          "spacing": "None"
+        }
+      ]
+    },
+    {
+      "type": "Container",
+      "$when": "${count(gaps) > 0}",
+      "style": "warning",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "What I couldn't check",
+          "weight": "Bolder"
+        },
+        {
+          "type": "TextBlock",
+          "$data": "${gaps}",
+          "text": "• ${detail}",
+          "wrap": true,
+          "spacing": "None"
+        }
+      ]
+    }
+  ]
+}

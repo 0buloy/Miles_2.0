@@ -1,0 +1,76 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Close-out lessons · ${project_name} · ${cr_code}",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "Lessons you share are visible to every project. Customer details were replaced with placeholders (${redaction_count} replacements). ${redaction_warning}",
+      "isSubtle": true,
+      "wrap": true
+    },
+    {
+      "type": "Container",
+      "$data": "${lessons}",
+      "separator": true,
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "${title}",
+          "weight": "Bolder",
+          "wrap": true
+        },
+        {
+          "type": "TextBlock",
+          "text": "${phase_tag} · ${issue_type_tag} · ${product_tag} · from ${sources_label}",
+          "isSubtle": true,
+          "spacing": "None",
+          "wrap": true
+        },
+        {
+          "type": "TextBlock",
+          "text": "**What happened:** ${what_happened}",
+          "wrap": true
+        },
+        {
+          "type": "TextBlock",
+          "text": "**Recommendation:** ${recommendation}",
+          "wrap": true
+        },
+        {
+          "type": "Input.Toggle",
+          "id": "share_${index}",
+          "value": "true",
+          "title": "Share this lesson with all projects"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Execute",
+      "title": "Share selected lessons",
+      "style": "positive",
+      "verb": "approveProposal",
+      "data": {
+        "cr_code": "${cr_code}",
+        "idempotency_key": "${idempotency_key}"
+      }
+    },
+    {
+      "type": "Action.Execute",
+      "title": "Keep all private",
+      "verb": "rejectProposal",
+      "data": {
+        "cr_code": "${cr_code}"
+      }
+    }
+  ]
+}

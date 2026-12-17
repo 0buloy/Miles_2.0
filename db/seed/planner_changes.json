@@ -1,0 +1,89 @@
+{
+  "_note": "Planner change scenarios for 008 (eval/datasets/alerts.jsonl). 'before' is the task_watch state saved by the previous sync (it matches phoenix.json planner_state); 'edit' is what someone changes in Planner before the next sync. Today is 2026-12-17 10:00 (Thursday, inside the send window).",
+  "plans": {
+    "plan-phoenix": "Phoenix",
+    "plan-phoenix-2": "Phoenix Phase 2"
+  },
+  "milestone_dates": {
+    "MS-02": "2027-01-12",
+    "MS-03": "2027-01-11",
+    "MS-04": "2027-02-15"
+  },
+  "scenarios": {
+    "due_past_milestone": {
+      "edit": [
+        {
+          "task": "TSK-002",
+          "due": "2027-01-15"
+        }
+      ],
+      "expect": {
+        "attention": [
+          "MS-02 Green → Red"
+        ],
+        "info": []
+      }
+    },
+    "reopened_already_red": {
+      "edit": [
+        {
+          "task": "TSK-003",
+          "percent": 50
+        }
+      ],
+      "expect": {
+        "attention": [],
+        "info": [
+          "TSK-003 reopened"
+        ]
+      },
+      "_note": "TSK-003 satisfies PRE-001, which gates MS-03; MS-03 is already Red, so the status does not change."
+    },
+    "blocked_and_completed": {
+      "edit": [
+        {
+          "task": "TSK-006",
+          "bucket": "Blocked"
+        },
+        {
+          "task": "TSK-008",
+          "percent": 100
+        }
+      ],
+      "expect": {
+        "attention": [
+          "TSK-006 moved to 'Blocked'"
+        ],
+        "info": [
+          "TSK-008 completed"
+        ]
+      }
+    },
+    "moved_to_other_plan": {
+      "edit": [
+        {
+          "task": "TSK-006",
+          "plan": "plan-phoenix-2"
+        }
+      ],
+      "expect": {
+        "attention": [
+          "TSK-006 moved to Phoenix Phase 2"
+        ],
+        "deleted_in_planner": false,
+        "links_kept": true
+      }
+    },
+    "unlinked_task_changed": {
+      "edit": [
+        {
+          "task": "TSK-014",
+          "due": "2027-01-05"
+        }
+      ],
+      "expect": {
+        "planner_change_rows": 0
+      }
+    }
+  }
+}

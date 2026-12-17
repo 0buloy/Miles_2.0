@@ -1,0 +1,108 @@
+"""Teams endpoint, card verbs and job endpoints (000 plan, T016).
+
+Run locally:  python -m miles_service.app   (needs the settings in config.py and
+the Agents SDK `Connections__...` settings for the bot's app registration).
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from typing import Any
+
+from aiohttp import web
+from microsoft_agents.activity import load_configuration_from_env
+from microsoft_agents.authentication.msal import MsalConnectionManager
+from microsoft_agents.hosting.aiohttp import CloudAdapter, jwt_authorization_decorator, start_agent_process
+from microsoft_agents.hosting.core import AgentApplication, ApplicationOptions, MemoryStorage, TurnContext, TurnState
+
+from . import approvals, jobs, telemetry
+from .config import Settings
+
+SETTINGS = Settings.from_env()
+telemetry.setup(SETTINGS.appinsights_connection_string)
+
+SDK_CONFIG = load_configuration_from_env(os.environ)
+CONNECTIONS = MsalConnectionManager(config=SDK_CONFIG)
+ADAPTER = CloudAdapter(connection_manager=CONNECTIONS)
+# MemoryStorage is fine for one instance; use Blob/Cosmos storage when scaling out.
+AGENT_APP = AgentApplication[TurnState](
+    ApplicationOptions(storage=MemoryStorage(), adapter=ADAPTER), connection_manager=CONNECTIONS
+)
+
+CAPTURE_REQUEST = re.compile(r"\bcapture\b.*\bdecisions?\b", re.I)
+
+
+@AGENT_APP.conversation_update("membersAdded")
+async def on_installed(context: TurnContext, state: TurnState) -> None:
+    """Store the conversation reference (FR-PLT-016); welcome card with the digest and change-alert opt-ins (FR-DIG-007, FR-ALR-008)."""
+    raise NotImplementedError("T019, T506")
+
+
+@AGENT_APP.message()
+async def on_message(context: TurnContext, state: TurnState) -> None:
+    """000 plan steps 1–8.
+
+    1. caller = identity.caller_from_activity(context.activity, SETTINGS.tenant_id, roles_from_sql)
+    2. Channels and group chats: ignore unless Miles is @mentioned (FR-PLT-011).
+       Personal chat: files the PM sends (supportsFiles) are staged in kickoff_document for
+       that PM only, to be named on the kickoff form (002, FR-KO-021, T218).
+    3. Resolve the project (channel -> its project team's group ID; chat -> caller's projects; else picker card).
+    4. Kickoff / decision-capture requests get their untrusted inputs attached (002, 004).
+    5. AgentRunner.run(TurnInput(...)), then send cards.answer_card(...) or the match / proposal card.
+    """
+    raise NotImplementedError("T008, T016")
+
+
+@AGENT_APP.adaptive_card.action_execute("approveProposal")
+async def on_approve(context: TurnContext, state: TurnState, data: Any) -> Any:
+    """Role, expiry, staleness and idempotency are checked inside approvals.apply() (FR-PLT-008)."""
+    raise NotImplementedError("T014, T016: call approvals.apply and refresh the card")
+
+
+@AGENT_APP.adaptive_card.action_execute("rejectProposal")
+async def on_reject(context: TurnContext, state: TurnState, data: Any) -> Any:
+    raise NotImplementedError("T014, T016: approvals.reject")
+
+
+@AGENT_APP.adaptive_card.action_execute(re.compile(
+    r"^(confirmMatch|pickProject|proposeRevert|proposeDigestLinks|digestOptOut"
+    r"|checkReadiness|proposeUnlink|muteAlerts|alertsOptIn|alertsOptOut"
+    r"|submitKickoffForm|editKickoffForm|cancelKickoff|refresh\w+)$"))
+async def on_other_verbs(context: TurnContext, state: TurnState, data: Any) -> Any:
+    """confirmMatch (001 turn 2), pickProject (FR-PLT-003), proposeRevert (FR-PLT-009),
+    proposeDigestLinks (FR-DIG-004), digestOptOut (FR-DIG-007), checkReadiness and
+    proposeUnlink (FR-ALR-006, FR-ALR-009), muteAlerts / alertsOptIn / alertsOptOut
+    (FR-ALR-008), submitKickoffForm / editKickoffForm / cancelKickoff (FR-KO-010, FR-KO-011),
+    refreshKickoffForm (lists newly sent documents, keeps the values; FR-KO-021),
+    refresh* (R-08 approver view)."""
+    raise NotImplementedError("T102, T008, T504, T506, T804, T805, T210, T211, T218")
+
+
+@jwt_authorization_decorator  # Bot Framework token check for /api/messages only
+async def messages(request: web.Request) -> web.StreamResponse:
+    return await start_agent_process(request, request.app["agent_app"], request.app["adapter"])
+
+
+async def run_job(request: web.Request) -> web.Response:
+    """Called by the Logic App with its managed identity. Verify the token's `oid` equals
+    SETTINGS.job_caller_object_id before running anything (CHK-10)."""
+    name = request.match_info["name"]
+    if name not in jobs.JOBS:
+        raise web.HTTPNotFound()
+    raise NotImplementedError("T016: verify the Logic App token, then jobs.run_job(name)")
+
+
+def create_app() -> web.Application:
+    # No global JWT middleware: /api/jobs/* is called by the Logic App's managed identity, not Bot Service.
+    app = web.Application()
+    app.router.add_post("/api/messages", messages)
+    app.router.add_post("/api/jobs/{name}", run_job)
+    app["agent_configuration"] = CONNECTIONS.get_default_connection_configuration()
+    app["agent_app"] = AGENT_APP
+    app["adapter"] = ADAPTER
+    return app
+
+
+if __name__ == "__main__":
+    web.run_app(create_app(), host="0.0.0.0", port=int(os.environ.get("PORT", "3978")))

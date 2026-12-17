@@ -1,1 +1,102 @@
-# Miles_2.0
+# Miles
+
+**Miles is a project delivery agent in Microsoft Teams, built on Microsoft Foundry.**
+Planner keeps *what* has to be done and *when*. Miles keeps *why*: the requirement,
+decision, prerequisite, risk or lesson behind each task. With those links Miles can:
+
+| Ask Miles | You get | Spec |
+|---|---|---|
+| "The customer wants SSO for contractors too. What does that affect?" (or forward the email) | The matched requirement, the traced impact with sources and gaps, and one proposal to approve | [001](specs/001-change-impact/spec.md) |
+| "@Miles kick off a new project" | A kickoff form ([template](docs/kickoff-template.md)); after one Approve, the project's own private team with a Delivery channel, a Planner plan only its people can open, with dated tasks, linked requirements, prerequisites and risks (with lessons from past projects), folders, roles and project email | [002](specs/002-kickoff/spec.md) |
+| "Are we ready for UAT?" | Red / Amber / Green, computed in code, with the reasons and fixes to approve | [003](specs/003-milestone-readiness/spec.md) |
+| "@Miles capture the decisions from this channel" | Decision records linked to what they affect, proposed to the PM | [004](specs/004-decision-capture/spec.md) |
+| *(weekly, opt-in)* | A digest of Planner tasks with no *why*, with suggested links | [005](specs/005-unlinked-digest/spec.md) |
+| "What changed since kickoff, and why?" | Every approved change with its reason, source and approver; scope delta | [006](specs/006-change-log/spec.md) |
+| *(opt-in)* someone moves a date, completes, reopens, moves or deletes a linked task in Planner | Within 20 minutes, one card if it puts a milestone at risk or breaks a link; "What changed in Planner this week?" also works | [008](specs/008-planner-alerts/spec.md) |
+| "@Miles close out Phoenix" | Draft lessons with customer details removed; the PM picks which to share with all projects | [007](specs/007-closeout-lessons/spec.md) |
+
+**Miles proposes; the PM decides.** The model's only write is a proposal. A change is
+applied only when the project's PM taps *Approve* on the card, and the approval is checked
+in code ([constitution](.specify/memory/constitution.md), principle II).
+
+## How it is built
+
+```
+Teams ──► Miles service (Python, App Service) ──► Foundry agent "miles" (model + instructions + 8 function tools)
+            │  identity & roles from the Teams token            │
+            │  tool executors, approvals, cards  ◄──────────────┘ function calls
+            ├─► Azure SQL (records + Link table, recursive trace)
+            ├─► Azure AI Search (project content, records, lessons)
+            └─► Microsoft Graph (Planner, intake mailbox, channel messages, project sites)
+Scheduler Logic Apps ──► POST /api/jobs/{intake-poll | planner-sync | ingest | digest | expire}
+Site-grant Logic App  ◄── the service, once per new project team (grants Miles that team's site)
+```
+
+Why this shape (and what changed from the v0.6 brief): [docs/CONCEPT-REVIEW.md](docs/CONCEPT-REVIEW.md).
+Architecture, permissions and constraints: [specs/000-platform/plan.md](specs/000-platform/plan.md).
+
+## Repository map
+
+| Path | What it is |
+|---|---|
+| `.specify/memory/constitution.md` | The 8 principles every spec and plan is checked against |
+| `docs/CONCEPT-REVIEW.md` | What was kept, removed, simplified and added from the brief |
+| `specs/000-platform/` | Shared platform: spec, plan, research (**[VERIFY]** items), data model, quickstart, tasks, contracts (tools, response, cards) |
+| `specs/001…008/` | One folder per feature: `spec.md`, `plan.md`, `tasks.md` |
+| `agent/` | Foundry agent definition (`agent.yaml`) and system prompt (`instructions.md`) |
+| `src/miles_service/` | The Miles service; deterministic parts are implemented, Graph/SQL/Search calls are stubs that name their task ID |
+| `db/` | T-SQL schema, the trace / readiness / link-health / change-log queries, synthetic seed data |
+| `eval/` | 49 evaluation cases, 20 checks, thresholds, harness |
+| `appPackage/` | Teams app manifest (placeholders, built by `scripts/build_app_package.py`) |
+| `infra/` | Bicep for one resource group, parameters example, `deploy.sh` |
+| `scripts/` | Traceability check, agent publish, DB apply, seed, app package build |
+| `tests/` | Unit tests for the deterministic core |
+
+## Working with the specs (Spec Kit)
+
+1. A change starts in the feature's `spec.md` (user story, `FR-…`, `SC-…`), never in code.
+2. Its `plan.md` passes the **Constitution Check** table.
+3. `tasks.md` maps each task to the FRs and to evaluation cases (`EV-…`) or checks (`CHK-…`).
+4. `python scripts/check_traceability.py` must pass: every requirement has a case or check,
+   and every user story takes the PM 3 steps or fewer.
+
+## Run the checks locally
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+```bash
+python scripts/check_traceability.py
+```
+
+```bash
+python eval/run_eval.py --all --dry-run
+```
+
+```bash
+python scripts/publish_agent.py --dry-run
+```
+
+```bash
+sqlfluff lint db/
+```
+
+```bash
+pytest
+```
+
+## Deploy
+
+Follow [specs/000-platform/quickstart.md](specs/000-platform/quickstart.md): parameters →
+`infra/deploy.sh` → tenant setup → database and seed → publish the agent → smoke test →
+evaluate. Moving to another subscription or tenant is at the end of the same file.
+
+## Status
+
+Specs, contracts, schema, evaluation sets and the deterministic core (roles, trace rules,
+readiness, redaction, proposal validation, cards, agent loop) are written and tested. The
+integrations (Graph, SQL, Search, approvals apply) are stubs; `specs/*/tasks.md` lists the
+work. Day-1 checks that could change the design are the **[VERIFY]** items in
+[research.md](specs/000-platform/research.md).

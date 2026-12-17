@@ -1,0 +1,41 @@
+# Foundry prompt agent definition for Miles.
+# Published by scripts/publish_agent.py, which builds a PromptAgentDefinition
+# (azure-ai-projects 2.x) and calls project_client.agents.create_version().
+# Every publish creates a new agent version; record it in the eval report.
+# Environment-specific values come from app settings or environment variables (FR-PLT-017).
+
+name: miles
+description: >-
+  Project delivery agent: knows why each Planner task exists, traces change impact,
+  checks milestone readiness and reuses lessons. Proposes; never applies.
+
+model: ${FOUNDRY_CHAT_DEPLOYMENT}          # chat model deployment name (research R-04)
+instructions_file: instructions.md
+temperature: 0.2
+
+# Function tools: executed by the Miles service, never by Foundry, so that the
+# caller identity is injected in code (Constitution III). Only the `name`,
+# `description`, `parameters` and `strict` fields of each contract are sent to Foundry;
+# `returns` and `x-miles` stay in the service.
+tools_dir: ../specs/000-platform/contracts/tools
+tools:
+  - search_project_knowledge
+  - get_records
+  - match_requirements
+  - trace_impact
+  - check_readiness
+  - find_lessons
+  - list_change_log
+  - propose_changes
+
+# Structured final answer (Constitution V). If the model rejects this together
+# with tools, the service validates and retries instead (research R-15).
+response_format:
+  type: json_schema
+  name: miles_answer
+  strict: true
+  schema_file: ../specs/000-platform/contracts/response.schema.json
+
+metadata:
+  constitution: "1.0.0"
+  spec: "000-platform"

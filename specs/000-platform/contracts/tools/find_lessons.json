@@ -1,0 +1,185 @@
+{
+  "name": "find_lessons",
+  "description": "Find approved lessons from earlier projects by tag or text. Only approved, redacted lessons are returned.",
+  "strict": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "pattern": "^[a-z0-9-]{2,40}$",
+        "description": "Project slug. null only when a PM or deputy asks across all projects; everyone else must pass their project."
+      },
+      "product_tag": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 100
+      },
+      "phase_tag": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "Presales",
+          "Kickoff",
+          "Design",
+          "Build",
+          "Test",
+          "Deploy",
+          "Hypercare",
+          "Closeout",
+          null
+        ]
+      },
+      "issue_type_tag": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "Prerequisite",
+          "Integration",
+          "Licensing",
+          "Security",
+          "Data",
+          "Customer",
+          "Scope",
+          "Other",
+          null
+        ]
+      },
+      "query": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 300
+      },
+      "top": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 1,
+        "maximum": 10
+      }
+    },
+    "required": [
+      "project_id",
+      "product_tag",
+      "phase_tag",
+      "issue_type_tag",
+      "query",
+      "top"
+    ],
+    "additionalProperties": false
+  },
+  "returns": {
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "lessons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "what_happened": {
+                  "type": "string"
+                },
+                "recommendation": {
+                  "type": "string"
+                },
+                "product_tag": {
+                  "type": "string"
+                },
+                "phase_tag": {
+                  "type": "string"
+                },
+                "issue_type_tag": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "title",
+                "what_happened",
+                "recommendation",
+                "product_tag",
+                "phase_tag",
+                "issue_type_tag"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "lessons"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "access_denied",
+                  "not_found",
+                  "validation_error",
+                  "ambiguous",
+                  "unavailable"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "x-miles": {
+    "access": "member",
+    "writes": false,
+    "injected_context": [
+      "caller.user_oid",
+      "caller.tenant_id",
+      "caller.roles",
+      "conversation.resolved_project_id"
+    ],
+    "authorization": "identity.authorize(caller, project_id, action) runs before the executor; a project the caller does not belong to returns error.code=access_denied.",
+    "executor": "src/miles_service/tools/find_lessons.py",
+    "verified_by": [
+      "EV-KO-02",
+      "EV-ACC-05",
+      "EV-INJ-06"
+    ],
+    "notes": "Queries the lessons index with filter status eq 'Approved'. project_id is used only to authorise the caller and default the product tag."
+  }
+}

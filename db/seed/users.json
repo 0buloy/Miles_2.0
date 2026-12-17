@@ -1,0 +1,55 @@
+{
+  "_note": "Synthetic users. Map them to real object IDs per tenant with scripts/seed.py --roles roles.<tenant>.json. pm_group = member of MILES_PM_GROUP_ID (may start new projects).",
+  "users": [
+    {
+      "key": "dana",
+      "display_name": "Dana Cruz",
+      "roles": {
+        "phoenix": "PM",
+        "unicorn": "PM"
+      },
+      "pm_group": true
+    },
+    {
+      "key": "ravi",
+      "display_name": "Ravi Menon",
+      "roles": {
+        "phoenix": "DeputyPM"
+      },
+      "pm_group": false
+    },
+    {
+      "key": "mia",
+      "display_name": "Mia Santos",
+      "roles": {
+        "phoenix": "Member"
+      },
+      "pm_group": false
+    },
+    {
+      "key": "ken",
+      "display_name": "Ken Ito",
+      "roles": {
+        "unicorn": "Member"
+      },
+      "pm_group": false
+    },
+    {
+      "key": "admin",
+      "display_name": "Agent Admin",
+      "roles": {},
+      "pm_group": false
+    }
+  ],
+  "eval_role_map": {
+    "PM": "dana",
+    "BothProjectsPM": "dana",
+    "PhoenixOnlyPM": "ravi",
+    "Member": "mia",
+    "UnicornMemberOnly": "ken",
+    "NoRole": "admin",
+    "AgentAdmin": "admin",
+    "System": null,
+    "NotInPMGroup": "ken"
+  }
+}

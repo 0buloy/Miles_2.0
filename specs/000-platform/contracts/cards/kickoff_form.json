@@ -1,0 +1,309 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "New project kickoff",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "Fill in what Miles needs. Fields marked * are required. ${prefill_note}",
+      "isSubtle": true,
+      "wrap": true,
+      "spacing": "None"
+    },
+    {
+      "type": "Container",
+      "$when": "${count(errors) > 0}",
+      "style": "attention",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Please fix:",
+          "weight": "Bolder"
+        },
+        {
+          "type": "TextBlock",
+          "$data": "${errors}",
+          "text": "• ${text}",
+          "wrap": true,
+          "spacing": "None"
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "Project",
+      "weight": "Bolder",
+      "spacing": "Large",
+      "wrap": true
+    },
+    {
+      "type": "Input.Text",
+      "id": "project_name",
+      "label": "Project name *",
+      "value": "${project_name}",
+      "isRequired": true,
+      "errorMessage": "Project name * is required.",
+      "placeholder": "Project Unicorn",
+      "maxLength": 50
+    },
+    {
+      "type": "Input.Text",
+      "id": "customer_name",
+      "label": "Customer name *",
+      "value": "${customer_name}",
+      "isRequired": true,
+      "errorMessage": "Customer name * is required.",
+      "placeholder": "Tailspin Toys",
+      "maxLength": 200
+    },
+    {
+      "type": "Input.Date",
+      "id": "start_date",
+      "label": "Start date *",
+      "value": "${start_date}",
+      "isRequired": true,
+      "errorMessage": "Start date * is required."
+    },
+    {
+      "type": "Input.Date",
+      "id": "go_live_date",
+      "label": "Go-live date *",
+      "value": "${go_live_date}",
+      "isRequired": true,
+      "errorMessage": "Go-live date * is required."
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "products",
+      "label": "Products in scope *",
+      "isMultiSelect": true,
+      "value": "${products}",
+      "isRequired": true,
+      "errorMessage": "Choose at least one product.",
+      "choices": [
+        {
+          "title": "exchange-online",
+          "value": "exchange-online"
+        },
+        {
+          "title": "teams",
+          "value": "teams"
+        },
+        {
+          "title": "sharepoint",
+          "value": "sharepoint"
+        },
+        {
+          "title": "intune",
+          "value": "intune"
+        },
+        {
+          "title": "entra-id",
+          "value": "entra-id"
+        },
+        {
+          "title": "defender",
+          "value": "defender"
+        },
+        {
+          "title": "purview",
+          "value": "purview"
+        },
+        {
+          "title": "power-bi",
+          "value": "power-bi"
+        },
+        {
+          "title": "other",
+          "value": "other"
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "Documents",
+      "weight": "Bolder",
+      "spacing": "Large",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "wrap": true,
+      "isSubtle": true,
+      "spacing": "None",
+      "text": "Send the proposal and BOM to Miles in this chat (drag them in), then tap Refresh. They stay private to you until Miles files them in the new team."
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "proposal",
+      "label": "Proposal document *",
+      "style": "compact",
+      "value": "${proposal}",
+      "isRequired": true,
+      "errorMessage": "Send the proposal to Miles in this chat, then tap Refresh.",
+      "choices": [
+        {
+          "$data": "${attached_files}",
+          "title": "${name}",
+          "value": "${name}"
+        }
+      ]
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "bom",
+      "label": "BOM document (optional)",
+      "style": "compact",
+      "value": "${bom}",
+      "isRequired": false,
+      "choices": [
+        {
+          "$data": "${attached_files}",
+          "title": "${name}",
+          "value": "${name}"
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "People",
+      "weight": "Bolder",
+      "spacing": "Large",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "You will be the PM. Miles creates a private team for the project with only you and the people you name here.",
+      "isSubtle": true,
+      "wrap": true,
+      "spacing": "None"
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "deputy",
+      "label": "Deputy PM (optional)",
+      "value": "${deputy}",
+      "isMultiSelect": false,
+      "style": "filtered",
+      "choices": [],
+      "choices.data": {
+        "type": "Data.Query",
+        "dataset": "graph.microsoft.com/users"
+      }
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "members",
+      "label": "Team members (optional)",
+      "value": "${members}",
+      "isMultiSelect": true,
+      "style": "filtered",
+      "choices": [],
+      "choices.data": {
+        "type": "Data.Query",
+        "dataset": "graph.microsoft.com/users"
+      }
+    },
+    {
+      "type": "Input.Text",
+      "id": "phase_leads",
+      "label": "Phase leads (optional): Phase=person, separated by commas",
+      "value": "${phase_leads}",
+      "isRequired": false,
+      "placeholder": "Design=ken@contoso.com, Build=mia@contoso.com"
+    },
+    {
+      "type": "TextBlock",
+      "text": "Settings",
+      "weight": "Bolder",
+      "spacing": "Large",
+      "wrap": true
+    },
+    {
+      "type": "Input.Text",
+      "id": "other_customer_terms",
+      "label": "Other customer names to hide in shared lessons (optional)",
+      "value": "${other_customer_terms}",
+      "isRequired": false,
+      "placeholder": "Tailspin, TT Retail"
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "channel_type",
+      "label": "Project channel",
+      "style": "compact",
+      "value": "${channel_type}",
+      "choices": [
+        {
+          "title": "Standard: everyone in the project team sees it",
+          "value": "standard"
+        },
+        {
+          "title": "Private: only you, the deputy and the members above (not other people added to the team later)",
+          "value": "private"
+        }
+      ],
+      "$when": "${allow_private == 'true'}"
+    },
+    {
+      "type": "Input.Toggle",
+      "id": "weekly_link_check",
+      "title": "Weekly link check",
+      "value": "${weekly_link_check}",
+      "valueOn": "true",
+      "valueOff": "false"
+    },
+    {
+      "type": "Input.Toggle",
+      "id": "change_alerts",
+      "title": "Planner change alerts",
+      "value": "${change_alerts}",
+      "valueOn": "true",
+      "valueOff": "false"
+    },
+    {
+      "type": "Input.Text",
+      "id": "notes",
+      "label": "Notes for Miles (optional)",
+      "value": "${notes}",
+      "isRequired": false,
+      "placeholder": "Anything the documents don't say",
+      "maxLength": 1000,
+      "isMultiline": true
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Execute",
+      "title": "Draft the kickoff",
+      "style": "positive",
+      "verb": "submitKickoffForm",
+      "data": {
+        "form_id": "${form_id}"
+      }
+    },
+    {
+      "type": "Action.Execute",
+      "title": "Refresh",
+      "verb": "refreshKickoffForm",
+      "data": {
+        "form_id": "${form_id}"
+      }
+    },
+    {
+      "type": "Action.Execute",
+      "title": "Cancel",
+      "verb": "cancelKickoff",
+      "data": {
+        "form_id": "${form_id}"
+      }
+    }
+  ]
+}

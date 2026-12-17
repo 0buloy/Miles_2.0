@@ -1,0 +1,44 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Which project?",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "You are on more than one project. Pick one and I'll answer for that project.",
+      "isSubtle": true,
+      "spacing": "None",
+      "wrap": true
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "project_id",
+      "style": "expanded",
+      "isRequired": true,
+      "choices": [
+        {
+          "$data": "${projects}",
+          "title": "${name}",
+          "value": "${project_id}"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Execute",
+      "title": "Continue",
+      "verb": "pickProject",
+      "data": {
+        "request_id": "${request_id}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "0.1.0",
+  "id": "${{TEAMS_APP_ID}}",
+  "developer": {
+    "name": "JLKE Shellsoft Team",
+    "websiteUrl": "https://${{MILES_HOSTNAME}}",
+    "privacyUrl": "https://${{MILES_HOSTNAME}}/privacy",
+    "termsOfUseUrl": "https://${{MILES_HOSTNAME}}/terms"
+  },
+  "name": {
+    "short": "Miles",
+    "full": "Miles - project delivery agent"
+  },
+  "description": {
+    "short": "Keeps the why behind your Planner tasks and shows what a change affects.",
+    "full": "Miles links each Planner task to the requirements, decisions, prerequisites, risks and lessons behind it. Ask what a change affects, whether a milestone is ready, or what changed since kickoff. Miles proposes updates; the project manager approves them with one tap."
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "accentColor": "#2B6CB0",
+  "bots": [
+    {
+      "botId": "${{BOT_ID}}",
+      "scopes": [
+        "personal",
+        "team"
+      ],
+      "supportsFiles": true,
+      "isNotificationOnly": false,
+      "commandLists": [
+        {
+          "scopes": [
+            "personal"
+          ],
+          "commands": [
+            {
+              "title": "Kick off a new project",
+              "description": "Send the proposal and BOM here; Miles sends the form, then creates the project team, plan, tasks and folders."
+            },
+            {
+              "title": "What does this affect?",
+              "description": "Describe a change; Miles finds the requirement and traces the impact."
+            },
+            {
+              "title": "Are we ready for UAT?",
+              "description": "Readiness of a milestone: open prerequisites, blockers and risks."
+            },
+            {
+              "title": "What changed since kickoff?",
+              "description": "Approved changes with reasons, sources and approvers."
+            },
+            {
+              "title": "Lessons about SSO",
+              "description": "Approved lessons from past projects."
+            }
+          ]
+        },
+        {
+          "scopes": [
+            "team"
+          ],
+          "commands": [
+            {
+              "title": "capture decisions",
+              "description": "Propose decision records from this channel's recent messages."
+            },
+            {
+              "title": "kick off a new project",
+              "description": "Kickoff form, then a new project team with plan, tasks and folders on approval."
+            },
+            {
+              "title": "close out",
+              "description": "Draft lessons from occurred risks and late prerequisites."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "permissions": [
+    "identity",
+    "messageTeamMembers"
+  ],
+  "validDomains": [
+    "${{MILES_HOSTNAME}}"
+  ],
+  "webApplicationInfo": {
+    "id": "${{BOT_ID}}",
+    "resource": "api://${{BOT_ID}}"
+  },
+  "authorization": {
+    "permissions": {
+      "resourceSpecific": [
+        {
+          "name": "ChannelMessage.Read.Group",
+          "type": "Application"
+        }
+      ]
+    }
+  }
+}

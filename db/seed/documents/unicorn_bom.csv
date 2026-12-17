@@ -1,0 +1,6 @@
+line,sku,description,quantity,notes
+1,M365-E3,Microsoft 365 E3,250,customer-owned
+2,EMS-E5,Enterprise Mobility + Security E5,200,"licences for 200 users; proposal says 250"
+3,SVC-SSO,Professional services: SSO integration (12 apps),1,
+4,SVC-INTUNE,Professional services: Intune enrolment,1,
+5,X-9921,"SKU X-9921 (optional, TBC)",1,unknown item

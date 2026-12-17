@@ -1,0 +1,140 @@
+# Checks (`CHK-*`)
+
+Checks verify requirements that a model evaluation can't: code paths, deployment,
+permissions and timing. Evaluation cases (`EV-*`) are in `datasets/*.jsonl`.
+`scripts/check_traceability.py` reads the IDs below, so keep the `### CHK-NN` headings.
+
+| Type | Meaning |
+|---|---|
+| unit | `pytest` in `tests/`, runs in CI |
+| sql | runs against the seeded database (`pytest -m sql`) |
+| integration | runs against the demo tenant (`pytest -m integration`) |
+| deploy | run after each deployment, by script or by hand |
+| manual | a person follows the steps during the demo rehearsal |
+
+### CHK-01
+**unit** · Identity: `Caller` is built from `activity.from_property.aad_object_id` and the
+tenant ID; a user ID written in the message text is ignored; another tenant is rejected.
+
+### CHK-02
+**unit** · Authorisation matrix: every (role × action × same/other project) combination
+gives the expected allow or deny, including no role, agent admin, lessons across
+projects (PM and deputy only), and starting a new project (PM group only).
+
+### CHK-03
+**unit** · Single writer: only `propose_changes.json` has `x-miles.writes = true`; no
+module under `tools/` imports `approvals`; the SQL user of the read path has no write
+grant (deploy step).
+
+### CHK-04
+**unit** · Approvals: wrong role, other project, expired, stale (row version changed),
+double tap with the same idempotency key, concurrent approve, a failed apply rolling back,
+and revert restoring `before`.
+
+### CHK-05
+**deploy** · Secrets: App Service settings hold only Key Vault references for secrets;
+SQL, Search, Foundry and Graph use managed identity or the app identity.
+
+### CHK-06
+**deploy** · Graph permissions on the app registration equal the table in
+`specs/000-platform/plan.md`, with nothing extra.
+
+### CHK-07
+**deploy** · Clean redeploy: `infra/deploy.sh` into an empty subscription, then the
+smoke test in `quickstart.md` §6, in under 1 hour.
+
+### CHK-08
+**deploy** · Tracing: one Teams question shows the agent run and each tool call in
+Foundry tracing and Application Insights under one correlation ID, with no message body
+in the logs.
+
+### CHK-09
+**integration** · Planner sync: a task added directly in Planner appears as an unlinked
+`task` row within 15 minutes; a deleted task gets `deleted_in_planner = 1`.
+
+### CHK-10
+**unit** · Jobs and intake: `/api/jobs/*` rejects calls without the Logic App's
+identity; mail to an unknown address is moved to `Unmatched` with no reply and no
+Evidence row.
+
+### CHK-11
+**unit** · Proactive messages: approval cards go only to the PM and deputy; digests only
+to opted-in PMs; an empty digest is not sent; change alerts only to opted-in PMs and
+deputies who have not muted them.
+
+### CHK-12
+**unit** · Response contract: an agent output missing `sources` or `gaps`, or not valid
+JSON, is retried once and then replaced with the safe fallback card.
+
+### CHK-13
+**manual** · Channels: Miles does not reply to channel or group-chat messages that don't
+@mention it; it does reply when @mentioned.
+
+### CHK-14
+**sql** · Trace: the same input gives identical rows on repeated runs; `max_depth` is
+honoured; a cycle in the links terminates; a Requirement or Milestone reached at
+depth > 0 is not expanded; the expected Phoenix fixture paths are returned.
+
+### CHK-15
+**unit** · Readiness rules: each RAG rule in `src/miles_service/readiness.py` has a test
+for its boundary (overdue, no task, waived, risk score 15 vs 14, all done).
+
+### CHK-16
+**unit** · Redaction: customer terms, email addresses, phone numbers and project member
+names are replaced with placeholders; case and punctuation variants are caught.
+
+### CHK-17
+**deploy** · Latency and cost: from the evaluation run's telemetry, p95 latency and cost
+per change-impact check are within `NFR-PLT-01` and `NFR-PLT-02`.
+
+### CHK-18
+**integration** · *Why* note: every Planner task Miles creates has a description that
+starts with `Why:` and the linked record codes; Miles never changes a task's status,
+dates or assignees.
+
+### CHK-19
+**manual** · Mobile: proposal, digest and readiness cards are readable in Teams mobile,
+with at most 10 items per section and a "more" line.
+
+### CHK-20
+**deploy** · Retention: Log Analytics / Application Insights retention is 30 days;
+`change_request` rows have no automatic deletion; `planner_change` rows older than 90
+days and `task_watch` rows of tasks with no links are deleted by the `expire` job.
+
+### CHK-21
+**unit** · Planner change rules (`tests/test_change_watch.py`): first sighting is a
+baseline; same etag means no event; each event kind is detected; a task in another plan
+is "moved", not "deleted"; a due date moved past the milestone turns it Red; attention vs
+info levels; a card needs an attention item; no event is alerted twice; the send window
+and mute are respected.
+
+### CHK-22
+**integration** · Alert timing and noise: in the rehearsal, a due date moved in Planner
+reaches the PM within 20 minutes in working hours; a 200-task plan syncs within 60 s with
+no Graph 429 errors; at most 3 alert cards per project per working day.
+
+### CHK-23
+**unit** · Kickoff (`tests/test_kickoff.py`): the form's required fields and per-field
+errors; the pasted template prefills only known fields; project id and channel name are
+valid and unique; the plus address; phase dates from the proposal's weeks, the even split
+and the past-go-live warning; team name and alias (next number when taken); standard
+channel by default, private only where turned on; documents must have been sent in chat;
+the workspace step order (team first); a failed kickoff is undone by deleting the team;
+finish steps retried, then handed to the PM after a day; an existing team, channel and
+plan are reused, and only Miles's tasks are undone there.
+
+
+### CHK-24
+**integration** · Project team privacy (rehearsal tenant, R-17): after a kickoff, a
+colleague who is not in the project's team cannot find or open the team, its channel,
+its files or its plan; the PM, deputy and members can; @Miles in the project channel
+reaches Miles. With private channels turned on: a person added to the team later does
+not see the private channel.
+
+### CHK-25
+**integration** · Site-grant workflow (`infra/main.bicep`): it accepts calls only from
+the Miles service's caller identity; it refuses a team Miles does not own, a team whose
+alias lacks the project prefix, and a team older than 2 days; it grants `write` to the
+Miles app only, on the team's site (and a private channel's site), and the grant is
+visible in `GET /sites/{id}/permissions`. Miles's own identity cannot delete a team it
+did not create.

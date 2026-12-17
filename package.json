@@ -1,0 +1,30 @@
+{
+  "name": "miles",
+  "private": true,
+  "description": "Miles – intelligence behind every milestone. AI agent for Microsoft Teams that knows why each project task exists.",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "seed:sql": "tsx scripts/seed-to-sql.ts > db/seed.sql",
+    "evals": "tsx evals/run.ts"
+  },
+  "devDependencies": {
+    "@microsoft/app-manifest": "^1.1.4",
+    "@types/node": "^22",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

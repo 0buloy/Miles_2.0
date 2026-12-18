@@ -1,18 +1,47 @@
 # Miles
 
-**Miles is a project delivery agent in Microsoft Teams, built on Microsoft Foundry.**
-Planner keeps *what* has to be done and *when*. Miles keeps *why*: the requirement,
-decision, prerequisite, risk or lesson behind each task. With those links Miles can:
+**Planner tracks *what* and *when*. Miles remembers *why*. So when a client asks for a
+change, the PM sees what breaks and approves the fix in one tap.**
+
+Miles is a **change-impact agent** for delivery project managers, in Microsoft Teams and
+built on Microsoft Foundry. It keeps the link between every Planner task and the
+requirement, decision, prerequisite, risk or lesson behind it. It is not an "AI project
+manager": the PM decides, and Miles does the tracing, the evidence and the paperwork.
+
+### The moment it is built for
+
+A client email says *"Can we add SSO for contractors too?"* Today the PM digs through
+emails, documents and Planner to work out what that touches, and the change often slips
+in unrecorded (scope creep, lost margin). With Miles:
+
+1. The PM forwards the email or asks in Teams.
+2. Miles matches it to the requirement and traces the affected tasks, milestones and
+   risks in code, citing its sources and saying what it could not check.
+3. The PM taps **Approve**. Planner is updated and the change log records who approved
+   what, when and why.
+
+Target: from question to impact view in under 2 minutes ([SC-IMP-03](specs/001-change-impact/spec.md)).
+
+### Why not Copilot or the Planner agent?
+
+They summarise what they can see. Miles keeps **typed links** (`implements`, `requires`,
+`gates`, `threatens`, …), so the same change always gives the same traced impact, path by
+path, with sources. And nothing changes without the PM's tap.
+
+## What Miles does
+
+The first three rows are the demo; the rest are the roadmap. How to pitch and demo it:
+[Positioning](docs/CONCEPT-REVIEW.md#1-positioning-for-the-jury).
 
 | Ask Miles | You get | Spec |
 |---|---|---|
-| "The customer wants SSO for contractors too. What does that affect?" (or forward the email) | The matched requirement, the traced impact with sources and gaps, and one proposal to approve | [001](specs/001-change-impact/spec.md) |
-| "@Miles kick off a new project" | A kickoff form ([template](docs/kickoff-template.md)); after one Approve, the project's own private team with a Delivery channel, a Planner plan only its people can open, with dated tasks, linked requirements, prerequisites and risks (with lessons from past projects), folders, roles and project email | [002](specs/002-kickoff/spec.md) |
-| "Are we ready for UAT?" | Red / Amber / Green, computed in code, with the reasons and fixes to approve | [003](specs/003-milestone-readiness/spec.md) |
+| "The customer wants SSO for contractors too. What does that affect?" (or forward the email) | The matched requirement, the traced impact with sources and gaps, and one proposal to approve | **Demo 1** · [001](specs/001-change-impact/spec.md) |
+| "Are we ready for UAT?" | Red / Amber / Green, computed in code, with the reasons and fixes to approve | **Demo 2** · [003](specs/003-milestone-readiness/spec.md) |
+| "@Miles kick off a new project" | A kickoff form ([template](docs/kickoff-template.md)); after one Approve, the project's own private team with a Delivery channel, a Planner plan only its people can open, with dated tasks, linked requirements, prerequisites and risks (with lessons from past projects), folders, roles and project email | **Demo 3** · [002](specs/002-kickoff/spec.md) |
+| *(opt-in)* someone moves a date, completes, reopens, moves or deletes a linked task in Planner | Within 20 minutes, one card if it puts a milestone at risk or breaks a link; "What changed in Planner this week?" also works | [008](specs/008-planner-alerts/spec.md) |
 | "@Miles capture the decisions from this channel" | Decision records linked to what they affect, proposed to the PM | [004](specs/004-decision-capture/spec.md) |
 | *(weekly, opt-in)* | A digest of Planner tasks with no *why*, with suggested links | [005](specs/005-unlinked-digest/spec.md) |
 | "What changed since kickoff, and why?" | Every approved change with its reason, source and approver; scope delta | [006](specs/006-change-log/spec.md) |
-| *(opt-in)* someone moves a date, completes, reopens, moves or deletes a linked task in Planner | Within 20 minutes, one card if it puts a milestone at risk or breaks a link; "What changed in Planner this week?" also works | [008](specs/008-planner-alerts/spec.md) |
 | "@Miles close out Phoenix" | Draft lessons with customer details removed; the PM picks which to share with all projects | [007](specs/007-closeout-lessons/spec.md) |
 
 **Miles proposes; the PM decides.** The model's only write is a proposal. A change is
@@ -47,7 +76,7 @@ Architecture, permissions and constraints: [specs/000-platform/plan.md](specs/00
 | Path | What it is |
 |---|---|
 | `.specify/memory/constitution.md` | The 8 principles every spec and plan is checked against |
-| `docs/CONCEPT-REVIEW.md` | What was kept, removed, simplified and added from the brief |
+| `docs/CONCEPT-REVIEW.md` | Positioning and demo for the jury; what was kept, removed, simplified and added from the brief |
 | `specs/000-platform/` | Shared platform: spec, plan, research (**[VERIFY]** items), data model, quickstart, tasks, contracts (tools, response, cards) |
 | `specs/001…008/` | One folder per feature: `spec.md`, `plan.md`, `tasks.md` |
 | `agent/` | Foundry agent definition (`agent.yaml`) and system prompt (`instructions.md`) |

@@ -2,9 +2,13 @@
 """Publish agent/agent.yaml to Foundry as a new agent version (000-platform T021, research R-07).
 
     FOUNDRY_PROJECT_ENDPOINT=... FOUNDRY_CHAT_DEPLOYMENT=... python scripts/publish_agent.py [--dry-run]
+    FOUNDRY_PROJECT_ENDPOINT=... FOUNDRY_FAST_DEPLOYMENT=... python scripts/publish_agent.py --fast
 
 Builds a PromptAgentDefinition with the 8 function tools (strict-mode-safe
 parameters; the full contracts stay in the service) and the response schema.
+`--fast` publishes the same definition as `miles-fast` on the cheaper deployment, used
+only for scheduled job turns, and only if that model passed the job datasets (R-04).
+Set FOUNDRY_AGENT_VERSION (infra `agentVersion`) to the printed version to pin it.
 """
 
 from __future__ import annotations
@@ -24,8 +28,10 @@ sys.path.insert(0, str(ROOT / "src"))
 from miles_service.contracts import load_tool_contracts, strip_for_model, to_foundry_function  # noqa: E402
 
 
-def build(agent_dir: Path) -> dict:
+def build(agent_dir: Path, fast: bool = False) -> dict:
     spec = yaml.safe_load((agent_dir / "agent.yaml").read_text(encoding="utf-8"))
+    if fast:
+        spec = {**spec, **spec["fast"]}
     model = string.Template(spec["model"]).substitute(os.environ)
     contracts = load_tool_contracts((agent_dir / spec["tools_dir"]).parent)
     unknown = set(spec["tools"]) - set(contracts)
@@ -69,10 +75,12 @@ def publish(defn: dict) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="print the definition instead of publishing")
+    parser.add_argument("--fast", action="store_true", help="publish miles-fast on FOUNDRY_FAST_DEPLOYMENT")
     args = parser.parse_args()
     if args.dry_run:
         os.environ.setdefault("FOUNDRY_CHAT_DEPLOYMENT", "<chat-deployment>")
-    defn = build(ROOT / "agent")
+        os.environ.setdefault("FOUNDRY_FAST_DEPLOYMENT", "<fast-deployment>")
+    defn = build(ROOT / "agent", fast=args.fast)
     if args.dry_run:
         print(json.dumps({**defn, "instructions": f"<{len(defn['instructions'])} characters>"}, indent=2))
         return

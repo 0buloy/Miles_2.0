@@ -79,7 +79,10 @@
               "ignored_instruction",
               "low_confidence",
               "planner_unavailable",
-              "truncated"
+              "truncated",
+              "suspected_injection",
+              "screening_unavailable",
+              "blocked_by_guardrail"
             ]
           },
           "detail": {

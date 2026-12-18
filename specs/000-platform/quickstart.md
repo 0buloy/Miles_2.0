@@ -17,24 +17,31 @@ Copy `infra/main.parameters.example.json` to `infra/main.parameters.json` and fi
 subscription, region, name prefix, tenant ID, chat and embedding model names, and the
 intake mailbox address. **Nothing environment-specific goes anywhere else** (FR-PLT-017).
 
+The chat model is the one `eval/choose_model.py` picked (§7, R-04). On a first deploy,
+before any evaluation has run, use the newest chat model your region offers and run the
+model choice once the demo data is in.
+
 ## 2. Deploy Azure resources
 
 ```bash
 ./infra/deploy.sh infra/main.parameters.json
 ```
 
-This creates the resource group with: Foundry account + project + model deployments, App
-Service plan + web app (managed identity), Azure SQL (Entra-only), Azure AI Search, Key
-Vault, Application Insights, and the scheduler identity. Run it a **second time** after
+This creates the resource group with: Foundry account + project + model deployments (with
+the `miles-guardrails` policy), App Service plan + web app (managed identities), Azure SQL
+(Entra-only), Azure AI Search, Application Insights, the scheduler identity and the bot
+identity. There is no Key Vault: Miles stores no secret (FR-PLT-014). Run it a **second time** after
 step 3.1 with `botAppId` set: that adds the Bot Service registration, its Teams channel and
 one small scheduler Logic App per job (each only calls `POST /api/jobs/{name}`), and the
 **site-grant** Logic App (§3.7).
 
 ## 3. Tenant setup (tenant)
 
-1. **App registration** for the bot (single-tenant). Store its secret in Key Vault as
-   `bot-client-secret`, set the Application ID URI to `api://<app id>` (the scheduler's
-   token audience), put the app ID in `botAppId`, and re-run `deploy.sh`.
+1. **App registration** for the bot (single-tenant), **with no client secret**. Set the
+   Application ID URI to `api://<app id>` (the scheduler's token audience), put the app ID
+   in `botAppId`, and re-run `deploy.sh`. The second run adds a federated identity
+   credential that trusts the bot managed identity, so Teams and Graph work without a
+   secret (R-18), and warns if the registration still has a secret or certificate.
 2. **Graph application permissions** from `plan.md`, with admin consent.
 3. **Sites.Selected**: nothing to grant by hand. Each project team's site is granted to
    Miles by the site-grant workflow when the team is created (§3.7, R-10).
@@ -60,6 +67,17 @@ one small scheduler Logic App per job (each only calls `POST /api/jobs/{name}`),
    channel checks in R-17 pass. Then set it to true and re-run `deploy.sh`; the kickoff
    form then offers a private project channel.
 
+9. **Evaluation in CI (optional, recommended).** Create a GitHub environment `eval` and
+   an Entra app (or user-assigned identity) with a federated credential for this
+   repository's `eval` environment, with Azure AI User on the Foundry project. Set the
+   environment variables listed at the top of `.github/workflows/eval.yml`. No secret is
+   stored in GitHub (R-20).
+
+**Local development** (dev tunnel): a laptop has no managed identity, so use a separate
+dev app registration with a client secret in a local `.env` only:
+`CONNECTIONS__SERVICE_CONNECTION__SETTINGS__AUTHTYPE=ClientSecret`, `...__CLIENTSECRET`
+and `MILES_DEV_CLIENT_SECRET`. The service refuses `MILES_DEV_CLIENT_SECRET` in App Service.
+
 ## 4. Database and data
 
 ```bash
@@ -73,11 +91,13 @@ the queries are moved into stored procedures.
 ## 5. Publish the agent to Foundry
 
 ```bash
-python scripts/publish_agent.py      # agent/agent.yaml + agent/instructions.md + contracts/tools/*.json
+python scripts/publish_agent.py          # agent/agent.yaml + agent/instructions.md + contracts/tools/*.json
+python scripts/publish_agent.py --fast   # only if fastModelName is set: miles-fast for job turns
 ```
 
-Each run creates a new **agent version**. The version number is logged and recorded in
-the evaluation report.
+Each run creates a new **agent version**. Put the printed version in `agentVersion` and
+re-run `deploy.sh --infra` so the service pins it; it is also recorded in the evaluation
+report.
 
 ## 6. Smoke test (CHK-07 and R-01)
 
@@ -94,9 +114,23 @@ the evaluation report.
 ## 7. Evaluate
 
 ```bash
-python eval/run_eval.py --all          # writes eval/reports/<date>.md
+python eval/run_eval.py --all --json-out eval/reports/run.json         # our cases
+python eval/foundry_eval.py quality --run eval/reports/run.json        # Foundry's agent evaluators
+python eval/foundry_eval.py redteam                                     # Foundry's red team
 python scripts/check_traceability.py   # every FR has a check; every check exists
 ```
+
+**Choosing the model** (R-04, FR-PLT-019): copy `eval/models.example.json` to
+`eval/models.json`, list the candidates, run the three commands above once per candidate
+deployment with `--json-out eval/reports/<name>.<run|quality|redteam>.json`, then:
+
+```bash
+python eval/choose_model.py eval/models.json
+```
+
+It names the cheapest model that meets every threshold, or keeps the current one. Put the
+winner in `chatModelName` / `chatModelVersion` (and `fastModelName` for job turns), re-run
+`deploy.sh`, and publish the agent again.
 
 ## 8. Demo reset
 
@@ -118,8 +152,9 @@ under 1 hour for a subscription move (SC-PLT-04).
 
 - [ ] Update `infra/main.parameters.json` (subscription, region, models) and run `deploy.sh`.
 - [ ] Check model quota in the new region (R-04).
-- [ ] Re-grant the **new** managed identity: SQL roles, Key Vault secrets user, Search
-      index contributor, Foundry project user.
+- [ ] Re-grant the **new** managed identity: SQL roles (Search, Foundry and Prompt Shields
+      roles are in `main.bicep`). The second `deploy.sh` run points the bot's federated
+      credential at the new bot identity, which stops the old environment's bot.
 - [ ] Point the existing bot app registration at the new web app's endpoint (Bot Service
       messaging endpoint).
 - [ ] Re-run `db_apply.py`, `seed.py` (or restore a `.bacpac`), the ingestion job and
@@ -132,7 +167,8 @@ app, groups.
 ### New tenant
 
 Everything in the list above, plus:
-- [ ] New bot app registration, Graph consent and Key Vault secret.
+- [ ] New bot app registration (no secret) and Graph consent; `deploy.sh` adds its
+      federated credential.
 - [ ] Recreate the Phoenix and Unicorn groups, Teams, plans and sites, and update
       `project` rows (group ID, plan ID, intake address).
 - [ ] Intake mailbox, mail-flow rule and RBAC for Applications scope.

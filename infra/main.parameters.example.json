@@ -4,7 +4,8 @@
   "metadata": {
     "subscriptionId": "00000000-0000-0000-0000-000000000000",
     "resourceGroup": "rg-miles-demo",
-    "_note": "Copy to main.parameters.json (git-ignored). subscriptionId and resourceGroup are read by deploy.sh; everything under parameters goes to main.bicep. This is the only file to change when moving subscription or tenant (FR-PLT-017)."
+    "_note": "Copy to main.parameters.json (git-ignored). subscriptionId and resourceGroup are read by deploy.sh; everything under parameters goes to main.bicep. This is the only file to change when moving subscription or tenant (FR-PLT-017).",
+    "_models": "Pick chatModelName (and optionally fastModelName) with eval/choose_model.py from the candidates in eval/models.example.json: the cheapest model that passes every threshold wins (R-04)."
   },
   "parameters": {
     "location": {
@@ -17,13 +18,25 @@
       "value": "00000000-0000-0000-0000-000000000000"
     },
     "chatModelName": {
-      "value": "gpt-4.1"
+      "value": "REPLACE-with-model-chosen-by-eval"
     },
     "chatModelVersion": {
-      "value": "2025-04-14"
+      "value": "REPLACE-with-its-version"
     },
     "chatDeploymentName": {
       "value": "chat"
+    },
+    "fastModelName": {
+      "value": ""
+    },
+    "fastModelVersion": {
+      "value": ""
+    },
+    "agentVersion": {
+      "value": ""
+    },
+    "shieldMode": {
+      "value": "flag"
     },
     "embeddingModelName": {
       "value": "text-embedding-3-large"

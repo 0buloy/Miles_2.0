@@ -50,6 +50,16 @@ async def on_message(context: TurnContext, state: TurnState) -> None:
     3. Resolve the project (channel -> its project team's group ID; chat -> caller's projects; else picker card).
     4. Kickoff / decision-capture requests get their untrusted inputs attached (002, 004).
     5. AgentRunner.run(TurnInput(...)), then send cards.answer_card(...) or the match / proposal card.
+       The runner is built once at start-up (research R-07, R-18, R-19):
+         credential = DefaultAzureCredential()            # the web app's managed identity
+         registry = ToolRegistry(load_tool_contracts(SETTINGS.contracts_dir))
+         RUNNER = AgentRunner(
+             foundry_agent(SETTINGS, credential, registry), registry, load_response_schema(...),
+             services, SETTINGS,
+             shield=PromptShields(SETTINGS.foundry_account_endpoint, credential),
+             fast_agent=foundry_agent(SETTINGS, credential, registry, SETTINGS.fast_agent_name)
+                        if SETTINGS.fast_agent_name else None)
+       Graph calls use credentials.app_credential(SETTINGS): the bot app, without a secret.
     """
     raise NotImplementedError("T008, T016")
 

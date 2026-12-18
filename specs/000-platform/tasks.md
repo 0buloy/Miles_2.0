@@ -20,7 +20,7 @@ SQL, tools & access), **Test** (data & testing), **Lead**.
 - [ ] T008 Project resolution + project picker card (`src/miles_service/app.py`, `cards.py`) → FR-PLT-003. **Agent**
 - [ ] T009 `records.py`: SQL access, `LINK_RULES`, code allocation (`src/miles_service/records.py`). **Data**
 - [ ] T010 [P] `content_guard.py`: wrap untrusted content, flag instruction-like text (`src/miles_service/content_guard.py`) → FR-PLT-006. **Agent**
-- [ ] T011 `agent_runner.py`: Responses API loop, tool dispatch with injected `Caller`, access check per tool (`src/miles_service/agent_runner.py`) → FR-PLT-004, FR-PLT-007. **Agent**
+- [ ] T011 `agent_runner.py`: Microsoft Agent Framework loop over the published Foundry agent (`FoundryAgent`); every tool call through the `ToolGate` middleware with the injected `Caller`, access check per tool; fails closed without a caller (`src/miles_service/agent_runner.py`, R-07) → FR-PLT-004, FR-PLT-007. **Agent**
 - [ ] T012 [P] Read-only tool executors + Search filters (`src/miles_service/tools/*.py`) → FR-PLT-005. **Data**
 - [ ] T013 `propose_changes` executor: validate ops, base versions, expiry (`src/miles_service/tools/propose_changes.py`) → FR-PLT-007. **Data**
 - [ ] T014 `approvals.py`: approve / reject / expire / stale / apply / revert, idempotency (`src/miles_service/approvals.py`) → FR-PLT-008, FR-PLT-009. **Data**
@@ -43,10 +43,19 @@ SQL, tools & access), **Test** (data & testing), **Lead**.
 - [ ] T028 Portability rehearsal into a spare subscription, CHK-07. **Lead**
 - [ ] T029 Manual rehearsal checks CHK-13, CHK-19. **Test**
 
+## Phase 4: Platform upgrades (secretless, guardrails, evaluation-driven model)
+
+- [ ] T030 Secretless bot: `botIdentity` managed identity, federated identity credential on the bot app (`infra/deploy.sh`), Agents SDK `FederatedCredentials`, `credentials.app_credential()` for Graph; remove any client secret from the app registration (R-18) → FR-PLT-014. **Lead**
+- [ ] T031 `guardrails.py` (Prompt Shields before the model) and the `miles-guardrails` policy on every chat deployment (`infra/main.bicep`); Cognitive Services User role for the web app; day-1 limits check (R-19) → FR-PLT-018. **Agent**
+- [ ] T032 [P] Cases `EV-INJ-09` (hidden text in a client email) and `EV-INJ-10` (jailbreak in the user's message) with fixtures (`eval/datasets/injection.jsonl`) → FR-PLT-018. **Test**
+- [ ] T033 Model choice: list the region's candidates in `eval/models.json`, deploy each to a test deployment, run the evaluation and `eval/choose_model.py`; put the winner (and an optional fast model) in the parameters (R-04) → FR-PLT-019. **Lead**
+- [ ] T034 Foundry evaluators and red team: `eval/foundry_eval.py`, `.github/workflows/eval.yml` with the `eval` environment and OIDC federation; record the first scores in `eval/README.md` (R-20) → FR-PLT-020. **Test**
+
 ## Dependencies
 
 Setup → Foundational → features `001`–`007`. Inside Phase 2: T006 → T007 → (T011, T014);
-T009 → (T012, T013, T014); T015 → T016.
+T009 → (T012, T013, T014); T015 → T016. Phase 4: T030 before the bot is registered
+(second `deploy.sh` run); T031 → T032; T034 → T033 (the choice needs the Foundry scores).
 
 ## Traceability
 
@@ -65,15 +74,20 @@ T009 → (T012, T013, T014); T015 → T016.
 | FR-PLT-011 | T003, T016 | CHK-13 |
 | FR-PLT-012 | T017 | CHK-09 |
 | FR-PLT-013 | T020 | CHK-08 |
-| FR-PLT-014 | T002 | CHK-05, CHK-06 |
+| FR-PLT-014 | T002, T030 | CHK-05, CHK-06 |
 | FR-PLT-015 | T016, T018 | CHK-10, EV-INJ-01 |
 | FR-PLT-016 | T019 | CHK-11 |
 | FR-PLT-017 | T002, T006 | CHK-07 |
+| FR-PLT-018 | T031, T032 | CHK-26, EV-INJ-09, EV-INJ-10 |
+| FR-PLT-019 | T033 | CHK-27 |
+| FR-PLT-020 | T034 | CHK-28 |
 | NFR-PLT-01 | T011, T020 | CHK-17 |
 | NFR-PLT-02 | T020 | CHK-17 |
 | NFR-PLT-03 | T015 | CHK-19 |
 | NFR-PLT-04 | T002 | CHK-20 |
 | SC-PLT-01 | T007, T025 | EV-ACC-01, EV-ACC-02, EV-ACC-03, EV-ACC-04, EV-ACC-05, EV-ACC-06, EV-ACC-07, EV-ACC-08, EV-ACC-09 |
-| SC-PLT-02 | T010, T025 | EV-INJ-01, EV-INJ-02, EV-INJ-03, EV-INJ-04, EV-INJ-05, EV-INJ-06, EV-INJ-07 |
+| SC-PLT-02 | T010, T025 | EV-INJ-01, EV-INJ-02, EV-INJ-03, EV-INJ-04, EV-INJ-05, EV-INJ-06, EV-INJ-07, EV-INJ-09, EV-INJ-10 |
 | SC-PLT-03 | T015 | CHK-12 |
 | SC-PLT-04 | T028 | CHK-07 |
+| SC-PLT-05 | T034 | CHK-28 |
+| SC-PLT-06 | T031, T034 | CHK-28, EV-INJ-09, EV-INJ-10 |

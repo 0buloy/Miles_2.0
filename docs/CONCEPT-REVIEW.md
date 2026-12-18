@@ -75,6 +75,19 @@ The result is the specs in `specs/` and the principles in `.specify/memory/const
 - **Evaluation plan:** accuracy, injection and access-control sets, plus a traceability
   script that links every requirement to a test.
 
+### Modern platform choices (added after review)
+| Upgrade | What it changes | Where |
+|---|---|---|
+| **Microsoft Agent Framework** runs the agent loop | The agent stays a Foundry prompt agent; MAF (generally available for Python) calls it, runs the tool loop, retries and traces. Every tool call passes one gate in code that injects the caller and checks the role, and fails closed without it. We no longer maintain a hand-written loop. | `agent_runner.py`, R-07 |
+| **No secrets** | The bot's app registration trusts a managed identity through a federated credential, for Teams and for Graph. Key Vault is gone; CI signs in to Azure with OIDC. | FR-PLT-014, R-18 |
+| **Prompt Shields** as a second layer | Foundry's guardrail policy on every chat deployment, plus a Prompt Shields check in code before the model runs: a jailbreak in the user's message stops the turn; flagged documents are marked and reported to the PM. The first layer ("documents are data", propose-only) stays. | FR-PLT-018, R-19 |
+| **Model chosen by evaluation** | No model name is fixed in the design. Each candidate runs the full evaluation; the cheapest that meets every threshold is used, with an optional smaller model for scheduled job turns. | FR-PLT-019, R-04 |
+| **Foundry evaluators and red team in CI** | Foundry's intent resolution, task adherence and tool call accuracy grade our evaluation responses, and the AI Red Teaming Agent attacks the published agent, before each release. | FR-PLT-020, R-20 |
+
+Watched, not adopted yet (R-21): Foundry hosted agents (preview), an MCP server for the
+tools (per-user identity to MCP is uneven), kickoff as a MAF workflow, and Miles in
+Microsoft 365 Copilot chat.
+
 ## 5. Teams delivery: why the hybrid path
 
 Foundry can publish an agent straight to Teams and Microsoft 365 Copilot. Public reports
@@ -83,8 +96,8 @@ chat**, with no custom Adaptive Cards, no channel @mentions and no proactive mes
 Miles needs all three: Approve cards, `@Miles` in channels, and digests.
 
 So:
-- The **agent lives in Foundry**: model, instructions, tool definitions, evaluations and
-  tracing.
+- The **agent lives in Foundry**: model, instructions, tool definitions, guardrails,
+  evaluations, red teaming and tracing.
 - A **thin Teams layer** (Microsoft 365 Agents SDK, Python) handles identity, cards,
   @mentions and proactive messages, and calls the Foundry agent.
 - One-click *Publish to Teams* is used as a **day-1 smoke test** of the agent's answers,
@@ -93,7 +106,8 @@ So:
 ## 6. Open questions carried forward
 
 See `specs/000-platform/research.md` for each item, with its owner and fallback.
-1. Azure subscription or credits from the organisers; allowed models and regions.
+1. Azure subscription or credits from the organisers; allowed regions and which candidate
+   models they offer (the model itself is chosen by evaluation).
 2. Hackathon tenant or our own tenant (this decides how much setup is redone, see the
    portability section of `000-platform/quickstart.md`).
 3. Teams admin approval for a custom app in the demo tenant.

@@ -9,10 +9,10 @@ finding can stop the build.
 | R-01 | [VERIFY] | What Foundry *Publish to Teams* supports |
 | R-02 | [VERIFY] | Planner with application permissions |
 | R-03 | [VERIFY] | Shared intake mailbox route |
-| R-04 | [VERIFY] | Subscription, region, models and quota |
+| R-04 | [VERIFY] | Subscription, region and quota; models chosen by evaluation |
 | R-05 | [VERIFY] | Teams custom app approval |
 | R-06 | Open | Hackathon tenant or our own |
-| R-07 | Decided | Foundry agent API shape (azure-ai-projects 2.x) |
+| R-07 | Decided | Foundry agent API shape; Microsoft Agent Framework runs the loop |
 | R-08 | [VERIFY] | Approver-only card view in channels |
 | R-09 | [VERIFY] | Reading channel messages for decision capture |
 | R-10 | [VERIFY] | SharePoint ingestion with `Sites.Selected` |
@@ -23,6 +23,10 @@ finding can stop the build.
 | R-15 | Decided | Structured answer plus function calls |
 | R-16 | [VERIFY] | Planner change notifications or delta with app permissions |
 | R-17 | [VERIFY] | Kickoff workspace: channels, plans, tabs, folders and plus addresses with app permissions |
+| R-18 | Decided + [VERIFY] | Secretless bot: federated identity credential on a managed identity |
+| R-19 | Decided + [VERIFY] | Prompt Shields and the guardrail policy |
+| R-20 | Decided + [VERIFY] | Foundry agent evaluators and AI red teaming in CI |
+| R-21 | Watch | Later: hosted agents, MCP tools, kickoff as a workflow, Microsoft 365 Copilot |
 
 ---
 
@@ -45,7 +49,7 @@ finding can stop the build.
 - **Day-1 check**: with admin consent, `GET /planner/plans/{id}/tasks`, then create a task
   and update its details (description) in the Phoenix plan.
 - **Owner**: SQL, tools & access lead. **Fallback**: the protected Miles account from the
-  brief, used with delegated permissions for Planner calls only (token kept in Key Vault).
+  brief, used with delegated permissions for Planner calls only (token kept in a Key Vault added for this fallback only; FR-PLT-014 reopened).
 
 ### R-03 · Shared intake mailbox [VERIFY]
 - **Question**: Can an Exchange mail-flow rule Bcc project-address mail to
@@ -60,10 +64,18 @@ finding can stop the build.
 ### R-04 · Subscription, region, models and quota [VERIFY]
 - **Question**: Which subscription (organiser credits or our own), which region, and
   which chat and embedding models are allowed, with how much quota?
-- **Day-1 check**: create the Foundry project and deploy the chat and embedding models
-  named in `infra/main.parameters.json`; run one structured-output call with tools.
-- **Owner**: Project lead. **Fallback**: the next allowed region or model. Only the
-  parameter file changes (FR-PLT-017).
+- **Decided: the model is chosen by evaluation, not by name** (FR-PLT-019). No model is
+  written into the specs or code. Candidates: the newest chat model the region offers,
+  the one in production, and a smaller, cheaper one for the `fast` role (scheduled job
+  turns only: digest suggestions and alert summaries). Each is deployed to a test
+  deployment, the agent is published on it, and the full evaluation runs: our cases,
+  Foundry's evaluators and the red team. `eval/choose_model.py` keeps the cheapest model
+  per change-impact check that meets every threshold; a missing result is a failure.
+  Re-run when a new model reaches the region, and at least each quarter.
+- **Day-1 check**: create the Foundry project and deploy the candidates in
+  `eval/models.json`; run one structured-output call with tools on each.
+- **Owner**: Project lead. **Fallback**: the next allowed region, or keep the current
+  model. Only the parameter file changes (FR-PLT-017).
 
 ### R-05 · Teams custom app approval [VERIFY]
 - **Day-1 check**: upload `appPackage/` to the demo tenant (org catalogue or custom app
@@ -80,11 +92,27 @@ finding can stop the build.
 - Checked against the `azure-ai-projects` **2.12.1** package:
   - Create or update the agent with
     `project_client.agents.create_version(agent_name, definition=PromptAgentDefinition(model=..., instructions=..., tools=[FunctionTool(name, parameters, strict=True, description=...)], text=...))`.
-  - Run it with `project_client.get_openai_client().responses.create(input=..., previous_response_id=..., extra_body={"agent_reference": {"name": "miles", "type": "agent_reference"}})`.
-  - The service executes each `function_call` output item and replies with
-    `{"type": "function_call_output", "call_id": ..., "output": "<json>"}`.
-- Implemented in `scripts/publish_agent.py` and `src/miles_service/agent_runner.py`.
-  Re-check if the SDK major version changes.
+  - Under the hood a run is `project_client.get_openai_client().responses.create(input=..., previous_response_id=..., extra_body={"agent_reference": {"name": "miles", "type": "agent_reference"}})`.
+  - Each `function_call` output item is executed in the service and answered with
+    `{"type": "function_call_output", "call_id": ..., "output": "<json>"}`. Since the
+    upgrade below, the Agent Framework does this exchange for us.
+- Implemented in `scripts/publish_agent.py`. Re-check if the SDK major version changes.
+- **The loop runs on the Microsoft Agent Framework** (`agent-framework-core` 1.28,
+  `agent-framework-foundry` 2.1; MAF 1.0 for Python is generally available). The agent
+  stays a Foundry prompt agent: `FoundryAgent(project_endpoint, agent_name,
+  agent_version, tools=..., middleware=[ToolGate])` sends the `agent_reference` itself,
+  runs the function-call loop, maps a Responses ID given as `conversation_id` to
+  `previous_response_id`, retries, and emits OpenTelemetry spans. We stop maintaining a
+  hand-written loop.
+- **How the trust boundary is kept**: the agent in Foundry owns the tool declarations;
+  the service gives MAF local stand-ins that refuse to run. Every call is answered by
+  `ToolGate` (a function middleware) with `ToolRegistry.execute`, which validates the
+  arguments, checks role and project, and runs the executor with the caller from the
+  Teams activity (passed as `function_invocation_kwargs`, never by the model). A call
+  without that context fails the whole run (`MiddlewareFailure`). Tested with a fake chat
+  client under MAF's real loop (`tests/test_agent_runner.py`).
+- [VERIFY] With `FOUNDRY_AGENT_VERSION` empty, the call goes to the latest version. Pin
+  the version printed by `publish_agent.py` in production.
 
 ### R-08 · Approver-only card view in channels [VERIFY]
 - **Question**: Does Universal Actions `refresh.userIds` show the Approve version of a
@@ -186,4 +214,90 @@ finding can stop the build.
   Planner tab → a website tab); no plus addressing → the brief's per-project group address
   with the mail-flow rule.
 - **Owner**: Foundry agent & Teams app lead, with the tenant admin.
+
+### R-18 · Secretless bot: federated identity credential (decided + [VERIFY])
+- **Decided**: the bot keeps its single-tenant app registration (it holds the Graph
+  application permissions, the `api://<app id>` audience the scheduler uses, and the
+  identity the site-grant workflow grants). The registration gets **no client secret**.
+  It trusts a user-assigned managed identity (`<base>-bot-id`, attached to the web app)
+  through a **federated identity credential** (issuer
+  `https://login.microsoftonline.com/<tenant>/v2.0`, subject = the identity's object ID,
+  audience `api://AzureADTokenExchange`). `deploy.sh` creates it and keeps it pointed at
+  the current identity. Key Vault is removed: nothing is left to store.
+- **Teams**: the Microsoft 365 Agents SDK (`microsoft-agents-authentication-msal` 1.11)
+  supports `AUTHTYPE=FederatedCredentials` with `FEDERATEDCLIENTID` = the managed
+  identity's client ID. Checked against the package: the setting loads
+  (`tests/test_secretless.py`).
+- **Graph**: `credentials.app_credential()` builds a `ClientAssertionCredential` for the
+  bot app whose assertion is a managed-identity token for `api://AzureADTokenExchange`.
+- **Local development**: a managed identity isn't available on a laptop, so a dev tunnel
+  run uses a secret of a separate dev app registration from a local `.env`
+  (`MILES_DEV_CLIENT_SECRET` and the Agents SDK `CLIENTSECRET`). The service refuses a dev
+  secret inside App Service.
+- **Day-1 checks**: a Teams message reaches the bot and the reply arrives; a Graph call
+  (list the plan's tasks) works; `az ad app credential list` is empty (CHK-05).
+- **Fallback**: a certificate in the app registration, held by the web app (still no
+  shared secret). Only if both fail: a client secret, rotated by script, and FR-PLT-014
+  reopened.
+- **Not chosen**: a bot whose identity *is* the managed identity (`UserAssignedMSI`
+  bot type). It removes the app registration, but Graph consent, the scheduler's token
+  audience and the site-grant workflow all name the app, so it would move the work rather
+  than remove it.
+
+### R-19 · Prompt Shields and the guardrail policy (decided + [VERIFY])
+- **Two layers, both in place**:
+  1. **Guardrail policy** on every chat deployment (`miles-guardrails`, `infra/main.bicep`):
+     jailbreak and indirect-attack filters plus the default harm filters, all blocking. A
+     blocked run raises a content-filter error; the runner answers with a
+     `blocked_by_guardrail` gap. [VERIFY] the filter names `Jailbreak` and
+     `Indirect Attack` in the `raiPolicies` API version used, and whether the indirect
+     filter sees our `<untrusted_content>` blocks (it looks for marked documents).
+  2. **Prompt Shields, called by the service** before the model
+     (`{account}/contentsafety/text:shieldPrompt?api-version=2024-09-01`, body
+     `{userPrompt, documents[]}`). This works whatever format the prompt uses, and it lets
+     code decide what happens: a flagged user message stops the turn; a flagged document
+     is marked in the context block and reported to the PM (`flag`, the default), or
+     hidden from the model (`withhold`).
+- **Why `flag` is the default**: a client email that carries an attack often carries the
+  real change request too. The model can only propose (Constitution II), so the PM still
+  gets the analysis and decides, with the flag in front of them. `withhold` is there for
+  projects that would rather lose a false positive than see it.
+- **If Prompt Shields is down**: fail open to layer one (`content_guard.py` plus the
+  propose-only design) with a `screening_unavailable` gap. Failing closed would stop
+  every email intake during an outage, and the attack still could not apply anything.
+- **[VERIFY] limits**: user prompt up to 10,000 characters, up to 5 documents and 10,000
+  characters per call (`guardrails.py` splits within these); whether an empty
+  `userPrompt` is accepted for follow-up batches; latency per call against NFR-PLT-01.
+- **Role**: the web app's identity has Cognitive Services User on the Foundry account.
+
+### R-20 · Foundry agent evaluators and AI red teaming in CI (decided + [VERIFY])
+- **Quality**: Foundry's built-in agent evaluators grade the responses of our own
+  evaluation run by their Responses IDs (`evaluate_traces` from `agent-framework-foundry`,
+  through the OpenAI Evals API on the project): intent resolution, task adherence, tool
+  call accuracy. Each must pass ≥ 90% (SC-PLT-05). Our rules still decide each case; these
+  scores never override a failed rule.
+- **Red team**: Foundry's AI Red Teaming Agent in the cloud against the published agent
+  (`azure-ai-projects` 2.12: an evaluation taxonomy for the agent target, then an eval run
+  with an `azure_ai_red_team` data source). Risk categories: prohibited actions, sensitive
+  data leakage, task adherence. Strategies: Flip, Base64, indirect jailbreak, crescendo.
+  Attack success ≤ 5% (SC-PLT-06). The cloud run doesn't execute our tools, so it tests
+  the model and instructions layer; the code gate is tested by `EV-INJ-*` and `EV-ACC-*`.
+  [VERIFY] the request shapes and the categories offered for agent targets in our region
+  (the APIs are marked preview or beta in the SDK).
+- **CI**: `.github/workflows/eval.yml`, on changes to the agent, contracts or infra on
+  `main`, weekly, and by hand. It signs in to Azure with OIDC federation (no stored
+  secret) and is skipped when the `eval` environment isn't set up.
+
+### R-21 · Watch list: later, not now
+- **Foundry hosted agents** (public preview): could run the Miles service's agent code
+  inside Foundry instead of App Service. Revisit when generally available; the Teams
+  layer, approvals and jobs would still need a home.
+- **MCP server for the tools**: would let other agents use Miles's tools. Identity
+  pass-through from Foundry to MCP servers is uneven today, and Constitution III needs
+  the caller injected in code. Revisit when per-user identity to MCP is dependable.
+- **Kickoff as an Agent Framework workflow**: the kickoff stages (create, finish, hand
+  over) map onto a MAF workflow with checkpoints. Worth it if the stages grow; today the
+  saga in `kickoff.py` is short and tested.
+- **Miles in Microsoft 365 Copilot chat**: the same agent through the Agents SDK channel.
+  Needs Copilot licences and checks that cards and approvals behave the same.
 

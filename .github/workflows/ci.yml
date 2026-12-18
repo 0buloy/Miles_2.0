@@ -19,8 +19,14 @@ jobs:
         run: python scripts/check_traceability.py
       - name: Evaluation sets are well-formed
         run: python eval/run_eval.py --all --dry-run
-      - name: Agent definition builds
-        run: python scripts/publish_agent.py --dry-run
+      - name: Agent definitions build (main and fast)
+        run: |
+          python scripts/publish_agent.py --dry-run > /dev/null
+          python scripts/publish_agent.py --dry-run --fast > /dev/null
+      - name: Foundry evaluation config (FR-PLT-020)
+        run: |
+          python eval/foundry_eval.py quality --dry-run
+          python eval/foundry_eval.py redteam --dry-run
       - name: SQL lint
         run: sqlfluff lint db/
       - name: Unit tests

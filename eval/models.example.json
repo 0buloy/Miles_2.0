@@ -1,0 +1,29 @@
+{
+  "_note": "Copy to eval/models.json. List the chat models your region offers (R-04): the newest large model, the one in production now, and a smaller one for the fast role. Deploy each to a test deployment, publish the agent on it, run run_eval.py --json-out and foundry_eval.py quality/redteam --json-out, then run choose_model.py. Put the winner in infra/main.parameters.json (chatModelName / fastModelName).",
+  "candidates": [
+    {
+      "name": "newest-large",
+      "role": "main",
+      "model": "REPLACE-newest-chat-model-in-region",
+      "version": "REPLACE",
+      "deployment": "chat-candidate-a",
+      "results": ["reports/newest-large.run.json", "reports/newest-large.quality.json", "reports/newest-large.redteam.json"]
+    },
+    {
+      "name": "current",
+      "role": "main",
+      "model": "REPLACE-model-in-production",
+      "version": "REPLACE",
+      "deployment": "chat",
+      "results": ["reports/current.run.json", "reports/current.quality.json", "reports/current.redteam.json"]
+    },
+    {
+      "name": "small",
+      "role": "fast",
+      "model": "REPLACE-smaller-cheaper-chat-model",
+      "version": "REPLACE",
+      "deployment": "chat-fast",
+      "results": ["reports/small.run.json", "reports/small.quality.json", "reports/small.redteam.json"]
+    }
+  ]
+}

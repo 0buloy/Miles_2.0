@@ -27,6 +27,7 @@ finding can stop the build.
 | R-19 | Decided + [VERIFY] | Prompt Shields and the guardrail policy |
 | R-20 | Decided + [VERIFY] | Foundry agent evaluators and AI red teaming in CI |
 | R-21 | Watch | Later: hosted agents, MCP tools, kickoff as a workflow, Microsoft 365 Copilot |
+| R-22 | Decided + sign-off | Planner permission is tenant-wide: guard, monitoring, fallback |
 
 ---
 
@@ -300,4 +301,33 @@ finding can stop the build.
   saga in `kickoff.py` is short and tested.
 - **Miles in Microsoft 365 Copilot chat**: the same agent through the Agents SDK channel.
   Needs Copilot licences and checks that cards and approvals behave the same.
+
+### R-22 · Planner permission is tenant-wide (decided; needs security sign-off)
+- **Finding**: the application permission `Tasks.ReadWrite.All` reaches every plan in the
+  tenant. Graph offers no resource-specific consent or per-plan scoping for Planner,
+  unlike Exchange (RBAC for Applications) or SharePoint (`Sites.Selected`). Microsoft's own
+  advice for per-plan limits is delegated permissions. Re-check when the Graph permissions
+  reference changes.
+- **Decided: keep the application permission, with compensating controls.**
+  1. **One guard in code** (`PlanGuard`, FR-PLT-022): every Planner call, in `planner.py`
+     and `workspace.py` only, is checked against the plans of Miles's projects in SQL
+     (plus a plan Miles just created at kickoff). Task writes also check the task's current
+     plan. Refusals never reach Graph and are logged as `planner_scope_denied`, which
+     raises an Application Insights alert. A test fails if any other module calls Planner.
+  2. **Writes are already narrow**: only `approvals.apply()` writes, after a PM's tap, and
+     only titles, buckets, the *Why* note and (at kickoff) first dates (Constitution I, II).
+  3. **Audit outside Miles**: the tenant admin sends Microsoft Graph activity logs to the
+     Miles Log Analytics workspace; a saved query lists Planner writes by the Miles app,
+     reviewed against the project plans each month. [VERIFY] the tenant's licence covers
+     Graph activity logs.
+  4. **Who can act as Miles**: anyone who can attach the bot identity to a resource can act
+     as the bot (R-18), so Owner and Contributor on the resource group are limited to the
+     named delivery leads.
+  5. **Optional**: Conditional Access for workload identities, allowing the Miles app's
+     sign-ins only from the web app's outbound addresses (needs Workload ID Premium).
+- **Sign-off**: IT security accepts 1–4 (T039) before real projects use Miles.
+- **Fallback if they don't**: delegated permissions through the brief's protected service
+  account, which only reaches plans that account is a member of (Miles adds it to each
+  project team at kickoff). Costs: a licensed account, MFA/Conditional Access exceptions,
+  and a refresh token to protect.
 

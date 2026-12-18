@@ -14,10 +14,12 @@ from aiohttp import web
 from microsoft_agents.activity import load_configuration_from_env
 from microsoft_agents.authentication.msal import MsalConnectionManager
 from microsoft_agents.hosting.aiohttp import CloudAdapter, jwt_authorization_decorator, start_agent_process
-from microsoft_agents.hosting.core import AgentApplication, ApplicationOptions, MemoryStorage, TurnContext, TurnState
+from microsoft_agents.hosting.core import AgentApplication, ApplicationOptions, TurnContext, TurnState
 
 from . import approvals, jobs, telemetry
+from .background import BackgroundReplies, SqlTurnLog
 from .config import Settings
+from .state import make_storage
 
 SETTINGS = Settings.from_env()
 telemetry.setup(SETTINGS.appinsights_connection_string)
@@ -25,10 +27,12 @@ telemetry.setup(SETTINGS.appinsights_connection_string)
 SDK_CONFIG = load_configuration_from_env(os.environ)
 CONNECTIONS = MsalConnectionManager(config=SDK_CONFIG)
 ADAPTER = CloudAdapter(connection_manager=CONNECTIONS)
-# MemoryStorage is fine for one instance; use Blob/Cosmos storage when scaling out.
+# Blob Storage in Azure, so conversation state survives restarts (state.py, FR-PLT-021).
 AGENT_APP = AgentApplication[TurnState](
-    ApplicationOptions(storage=MemoryStorage(), adapter=ADAPTER), connection_manager=CONNECTIONS
+    ApplicationOptions(storage=make_storage(SETTINGS), adapter=ADAPTER), connection_manager=CONNECTIONS
 )
+# Agent turns answer inline when fast, else "Working on it…" and finish in the background (FR-PLT-021).
+REPLIES = BackgroundReplies(ADAPTER, SETTINGS.bot_app_id, SqlTurnLog())
 
 CAPTURE_REQUEST = re.compile(r"\bcapture\b.*\bdecisions?\b", re.I)
 
@@ -49,7 +53,9 @@ async def on_message(context: TurnContext, state: TurnState) -> None:
        that PM only, to be named on the kickoff form (002, FR-KO-021, T218).
     3. Resolve the project (channel -> its project team's group ID; chat -> caller's projects; else picker card).
     4. Kickoff / decision-capture requests get their untrusted inputs attached (002, 004).
-    5. AgentRunner.run(TurnInput(...)), then send cards.answer_card(...) or the match / proposal card.
+    5. REPLIES.message(context, work) where work runs AgentRunner.run(TurnInput(...)) and returns
+       cards.answer_card(...) or the match / proposal card. TurnInput.prescreened carries the
+       stored Prompt Shields verdicts of the evidence it attaches (FR-PLT-018).
        The runner is built once at start-up (research R-07, R-18, R-19):
          credential = DefaultAzureCredential()            # the web app's managed identity
          registry = ToolRegistry(load_tool_contracts(SETTINGS.contracts_dir))
@@ -66,7 +72,11 @@ async def on_message(context: TurnContext, state: TurnState) -> None:
 
 @AGENT_APP.adaptive_card.action_execute("approveProposal")
 async def on_approve(context: TurnContext, state: TurnState, data: Any) -> Any:
-    """Role, expiry, staleness and idempotency are checked inside approvals.apply() (FR-PLT-008)."""
+    """Role, expiry, staleness and idempotency are checked inside approvals.apply() (FR-PLT-008).
+
+    Applying can be slow (a kickoff creates a team, which takes up to a minute), so it runs
+    through REPLIES.card_action: the card turns into "Applying…" at once and is replaced by
+    the result card when apply() ends (FR-PLT-021)."""
     raise NotImplementedError("T014, T016: call approvals.apply and refresh the card")
 
 
@@ -85,7 +95,10 @@ async def on_other_verbs(context: TurnContext, state: TurnState, data: Any) -> A
     proposeUnlink (FR-ALR-006, FR-ALR-009), muteAlerts / alertsOptIn / alertsOptOut
     (FR-ALR-008), submitKickoffForm / editKickoffForm / cancelKickoff (FR-KO-010, FR-KO-011),
     refreshKickoffForm (lists newly sent documents, keeps the values; FR-KO-021),
-    refresh* (R-08 approver view)."""
+    refresh* (R-08 approver view).
+
+    Verbs that run the agent (confirmMatch, checkReadiness, proposeRevert, proposeDigestLinks,
+    proposeUnlink) return REPLIES.card_action(context, work, working_card) (FR-PLT-021)."""
     raise NotImplementedError("T102, T008, T504, T506, T804, T805, T210, T211, T218")
 
 

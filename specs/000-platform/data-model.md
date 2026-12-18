@@ -12,10 +12,10 @@ Microsoft Graph when an answer needs them.
 | Entity | Code | Purpose | Key fields |
 |---|---|---|---|
 | `project` | slug (`phoenix`) | One per project: its own team, project channel and Planner plan | `status` (Draft → Active → Closed), `m365_group_id` (the project's own team, unique), `team_name`, `team_alias`, `channel_id` (unique), `channel_name`, `channel_type` (private by default), `posts_to` (channel or personal), `planner_plan_id`, `team_site_id`, `channel_site_id` (private channel only), `folder_path`, `intake_address` (`miles-intake+<id>@…`), `product_tags`, `customer_terms` (JSON, for redaction), `baseline_at` |
-| `kickoff_document` | – | Proposal and BOM the PM sent Miles in personal chat, staged until filed in the new team (002, FR-KO-021) | `pm_oid`, `project_id`, `file_name`, `content` (≤ 25 MB), `sha256`, `received_at` |
+| `kickoff_document` | – | Proposal and BOM the PM sent Miles in personal chat, staged until filed in the new team (002, FR-KO-021) | `pm_oid`, `project_id`, `file_name`, `content` (≤ 25 MB), `sha256`, `received_at`, `screening` (Prompt Shields verdict when staged) |
 | `kickoff_finish` | – | File steps still to run after a kickoff (002, FR-KO-018) | `project_id`, `cr_id`, `steps_left`, `status` (Open → Done or HandedToPM), `started_at`, `tries`, `last_error` |
 | `project_role` | – | Who is PM, DeputyPM or Member of a project | `(project_id, user_oid)`, `role` |
-| `evidence` | `EV-0001` | The source behind a citation: document, email, chat or channel message | `kind`, `uri`, `excerpt`, `external_id` (for de-duplication) |
+| `evidence` | `EV-0001` | The source behind a citation: document, email, chat or channel message | `kind`, `uri`, `excerpt`, `external_id` (for de-duplication), `screening` (clean, flagged, unavailable) and `screened_at`: Prompt Shields verdict, set once when stored (FR-PLT-018) |
 | `requirement` | `REQ-004` | What the customer asked for | `status`: Active, Changed, Removed, Superseded |
 | `prerequisite` | `PRE-007` | What must be true before work can proceed | `owner_side` (Us, Customer, ThirdParty), `waived`. **No status**: it is met when its satisfying tasks are complete in Planner. |
 | `decision` | `DEC-003` | What the team agreed, and why | `statement`, `rationale`, `status`: Active, Superseded, Reversed |
@@ -29,6 +29,7 @@ Microsoft Graph when an answer needs them.
 | `change_request` | `CR-012` | Every proposal, its decision and its effect. **The audit trail.** | `kind`, `operations` (JSON), `workspace_plan` (Kickoff only: the PM's form, phase dates and workspace steps, built in code), `base_versions`, `status`, `before_after` (for a Kickoff, every created channel, plan, task and folder ID), `idempotency_key`, `expires_at` |
 | `conversation_ref` | – | Where Miles may send proactive messages | `reference`, `digest_opt_in`, `alerts_opt_in`, `alerts_muted_until` |
 | `agent_session` | – | Maps a Teams conversation + project to a Foundry response chain | `last_response_id` |
+| `agent_turn` | – | One row per Teams activity that runs the agent: stops a retried activity from running twice, and lets the `expire` job close turns cut off by a restart (FR-PLT-021). Kept 7 days. | `activity_id` (key), `reference`, `ack_activity_id`, `status` (Running → Done, Failed or Interrupted), `started_at` |
 
 Every "why" record has a `row_ver` (ROWVERSION), which the approval handler compares
 with `change_request.base_versions` to detect stale proposals (FR-PLT-008).

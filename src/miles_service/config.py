@@ -75,6 +75,7 @@ class Settings:
     shield_mode: str = "flag"           # flag | withhold | off (FR-PLT-018, R-19)
     bot_app_id: str = ""                # the bot's app registration; Graph application permissions
     bot_identity_client_id: str = ""    # managed identity trusted by the app's federated credential (R-18)
+    state_storage_url: str = ""         # Blob endpoint for the Agents SDK state (FR-PLT-021); empty = memory (local)
     proposal_ttl_hours: int = 72
     match_confident_score: float = 0.75
     max_tool_rounds: int = 8
@@ -108,6 +109,7 @@ class Settings:
             shield_mode=_shield_mode(env.get("MILES_SHIELD_MODE", "flag")),
             bot_app_id=env.get("MILES_BOT_APP_ID", ""),
             bot_identity_client_id=env.get("MILES_BOT_IDENTITY_CLIENT_ID", ""),
+            state_storage_url=env.get("MILES_STATE_STORAGE_URL", ""),
             proposal_ttl_hours=int(env.get("MILES_PROPOSAL_TTL_HOURS", "72")),
             match_confident_score=float(env.get("MATCH_CONFIDENT_SCORE", "0.75")),
             max_tool_rounds=int(env.get("MILES_MAX_TOOL_ROUNDS", "8")),

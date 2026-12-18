@@ -50,6 +50,11 @@ SQL, tools & access), **Test** (data & testing), **Lead**.
 - [ ] T032 [P] Cases `EV-INJ-09` (hidden text in a client email) and `EV-INJ-10` (jailbreak in the user's message) with fixtures (`eval/datasets/injection.jsonl`) → FR-PLT-018. **Test**
 - [ ] T033 Model choice: list the region's candidates in `eval/models.json`, deploy each to a test deployment, run the evaluation and `eval/choose_model.py`; put the winner (and an optional fast model) in the parameters (R-04) → FR-PLT-019. **Lead**
 - [ ] T034 Foundry evaluators and red team: `eval/foundry_eval.py`, `.github/workflows/eval.yml` with the `eval` environment and OIDC federation; record the first scores in `eval/README.md` (R-20) → FR-PLT-020. **Test**
+- [ ] T035 Long turns: `SqlTurnLog` over `agent_turn`, `BackgroundReplies` in every message and agent-running card verb (approve included: a kickoff apply takes up to a minute), `close_stale` and 7-day cleanup in the `expire` job (`src/miles_service/background.py`, `app.py`, `jobs.py`) → FR-PLT-021. **Agent**
+- [ ] T036 [P] Durable Agents SDK state: Blob Storage with managed identity (`state.py`, `infra/main.bicep`) → FR-PLT-021. **Lead**
+- [ ] T037 Planner guard: load `PlanScope` from SQL for each job and `apply()` run; pass `PlanGuard` to `PlannerClient` and `WorkspaceClient`; alert on `planner_scope_denied` in Application Insights (`planner.py`, `workspace.py`) → FR-PLT-022. **Data**
+- [ ] T038 [P] Screen on arrival: `guardrails.screen_document()` in intake, ingestion (new and changed files) and kickoff staging; store the verdict; pass `prescreened` in every turn (`intake.py`, `ingest.py`, `app.py`) → FR-PLT-018. **Data**
+- [ ] T039 Security sign-off for the tenant-wide Planner permission (R-22): IT security accepts the guard and monitoring, or the delegated fallback is chosen; the tenant admin sends Microsoft Graph activity logs to the Miles workspace. **Lead**
 
 ## Dependencies
 
@@ -78,9 +83,11 @@ T009 → (T012, T013, T014); T015 → T016. Phase 4: T030 before the bot is regi
 | FR-PLT-015 | T016, T018 | CHK-10, EV-INJ-01 |
 | FR-PLT-016 | T019 | CHK-11 |
 | FR-PLT-017 | T002, T006 | CHK-07 |
-| FR-PLT-018 | T031, T032 | CHK-26, EV-INJ-09, EV-INJ-10 |
+| FR-PLT-018 | T031, T032, T038 | CHK-26, EV-INJ-09, EV-INJ-10 |
 | FR-PLT-019 | T033 | CHK-27 |
 | FR-PLT-020 | T034 | CHK-28 |
+| FR-PLT-021 | T035, T036 | CHK-29 |
+| FR-PLT-022 | T037, T039 | CHK-30 |
 | NFR-PLT-01 | T011, T020 | CHK-17 |
 | NFR-PLT-02 | T020 | CHK-17 |
 | NFR-PLT-03 | T015 | CHK-19 |

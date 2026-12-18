@@ -220,3 +220,32 @@ def test_long_documents_are_split_within_limits():
         assert len(docs) <= guardrails.MAX_DOCUMENTS_PER_CALL
         assert sum(map(len, docs)) <= guardrails.MAX_TOTAL_CHARS
     assert [p for p, _ in shield.calls].count("hi") == 1
+
+
+def test_stored_verdicts_are_reused_not_rescreened():
+    shield = FakeShield(flagged=["[hidden]"])
+    big = ("Document", "EV-0040", "x" * 50_000)
+    screening = asyncio.run(guardrails.screen(shield, "What changed?", [big, EMAIL],
+                                              {"EV-0040": "clean", "EV-0031": "flagged"}))
+    assert shield.calls == [("What changed?", [])]            # only the user's message
+    assert screening.flagged_sources == {"EV-0031"}
+
+
+def test_unavailable_verdict_is_screened_again():
+    shield = FakeShield(flagged=["[hidden]"])
+    screening = asyncio.run(guardrails.screen(shield, "", [EMAIL], {"EV-0031": "unavailable"}))
+    assert screening.flagged_sources == {"EV-0031"} and len(shield.calls) == 1
+
+
+def test_nothing_to_screen_makes_no_call():
+    shield = FakeShield()
+    asyncio.run(guardrails.screen(shield, "", [EMAIL], {"EV-0031": "clean"}))
+    assert shield.calls == []
+
+
+def test_screen_document_returns_the_verdict_to_store():
+    assert asyncio.run(guardrails.screen_document(FakeShield(flagged=["[hidden]"]), "EV-0031", EMAIL[2])) == "flagged"
+    assert asyncio.run(guardrails.screen_document(FakeShield(), "EV-0031", "plain")) == "clean"
+    assert asyncio.run(guardrails.screen_document(FakeShield(error=TimeoutError()), "EV-0031", "x")) == "unavailable"
+    assert asyncio.run(guardrails.screen_document(None, "EV-0031", "x")) == "unavailable"
+

@@ -18,8 +18,16 @@ document, MILES_SHIELD_MODE decides:
   positive hides a real request until the PM opens the source.
 - ``off``: no screening (local development only).
 
+**Screened once, when it arrives.** Emails, documents and staged kickoff files are
+screened when Miles stores them (intake, ingestion, kickoff staging; again when a file
+changes), and the verdict is stored with them (`evidence.screening`,
+`kickoff_document.screening`). A turn passes those verdicts as `prescreened` and only
+screens the user's message and items without a stored verdict, such as channel messages
+read for decision capture. A 100-page proposal is screened once, not on every question.
+
 If Prompt Shields can't be reached, the turn goes on with the first layer only and a
-``screening_unavailable`` gap. The model still cannot write, so failing open here never
+``screening_unavailable`` gap. A stored verdict of ``unavailable`` is screened again on
+the next turn that uses the item. The model still cannot write, so failing open here never
 lets an attack change a record; it only loses the second opinion.
 """
 
@@ -37,6 +45,8 @@ SCOPE = "https://cognitiveservices.azure.com/.default"
 MAX_PROMPT_CHARS = 10_000
 MAX_DOCUMENTS_PER_CALL = 5
 MAX_TOTAL_CHARS = 10_000
+
+CLEAN, FLAGGED, UNAVAILABLE = "clean", "flagged", "unavailable"   # stored verdicts
 
 WITHHELD = "[Withheld: Prompt Shields flagged this content as a possible prompt injection. Open the source to read it.]"
 
@@ -115,15 +125,22 @@ def _batches(untrusted: list[tuple[str, str, str]]) -> list[list[tuple[str, str]
     return batches
 
 
-async def screen(client: ShieldClient | None, user_text: str,
-                 untrusted: list[tuple[str, str, str]]) -> Screening:
-    """Screen the user's message and every untrusted document. Never raises."""
+async def screen(client: ShieldClient | None, user_text: str, untrusted: list[tuple[str, str, str]],
+                 prescreened: dict[str, str] | None = None) -> Screening:
+    """Screen the user's message and the untrusted items without a stored verdict. Never raises.
+
+    `prescreened` maps a source code to its stored verdict (clean | flagged | unavailable).
+    """
+    prescreened = prescreened or {}
+    flagged: set[str] = {source for source, verdict in prescreened.items() if verdict == FLAGGED}
     if client is None:
-        return Screening()
+        return Screening(flagged_sources=frozenset(flagged))
+    todo = [item for item in untrusted if prescreened.get(item[1]) not in (CLEAN, FLAGGED)]
+    if not todo and not user_text:
+        return Screening(flagged_sources=frozenset(flagged))
     prompt_attack = False
-    flagged: set[str] = set()
     errors: list[str] = []
-    batches = _batches(untrusted) or [[]]
+    batches = _batches(todo) or [[]]
     for index, batch in enumerate(batches):
         prompt = user_text[:MAX_PROMPT_CHARS] if index == 0 else ""   # [VERIFY] R-19: empty prompt accepted
         try:
@@ -139,6 +156,16 @@ async def screen(client: ShieldClient | None, user_text: str,
     if errors:
         log.warning("prompt_shields_unavailable", extra={"errors": ",".join(errors)})
     return Screening(prompt_attack, frozenset(flagged), available=not errors, errors=tuple(errors))
+
+
+async def screen_document(client: ShieldClient | None, source: str, text: str) -> str:
+    """Screen one item when it is stored; returns the verdict to store with it."""
+    if client is None:
+        return UNAVAILABLE
+    result = await screen(client, "", [("Document", source, text)])
+    if not result.available:
+        return UNAVAILABLE
+    return FLAGGED if source in result.flagged_sources else CLEAN
 
 
 def blocked_answer(screening: Screening) -> dict[str, Any]:

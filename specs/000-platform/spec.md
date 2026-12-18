@@ -146,6 +146,13 @@ a model name. A model is used only after it passes the same evaluation as the cu
   (FR-PLT-006), and the answer has a `screening_unavailable` gap.
 - Foundry's content filter blocks a run: Miles answers that the safety filter stopped the
   request, with a `blocked_by_guardrail` gap; nothing is proposed or changed.
+- A question takes longer than Teams waits: Miles posts "Working on it…" at once and
+  replaces it with the answer when done. Teams retries the message meanwhile: the retry
+  is ignored, so there is one answer.
+- The service restarts in the middle of an answer: within 10 minutes the "Working on it…"
+  message is replaced by "That was interrupted, please ask again"; nothing was proposed.
+- A bug or a model tool call names a Planner plan outside Miles's projects: the call is
+  refused before it reaches Graph and logged as a security event.
 
 ## Requirements *(mandatory)*
 
@@ -213,7 +220,10 @@ a model name. A model is used only after it passes the same evaluation as the cu
   flagged item MUST be marked in the context block and reported as a `suspected_injection`
   gap naming its source; in `withhold` mode its text MUST also be hidden from the model.
   If screening is unavailable, the turn continues with the checks of FR-PLT-006 and
-  reports `screening_unavailable`. Every chat model deployment MUST carry the guardrail
+  reports `screening_unavailable`. Items Miles stores (emails, documents, staged kickoff
+  files) MUST be screened once when they arrive or change, with the verdict stored beside
+  them; a turn MUST reuse stored verdicts and screen only the user's message and items
+  without one. Every chat model deployment MUST carry the guardrail
   policy (jailbreak and indirect-attack filters, blocking); a blocked run ends in a safe
   answer with a `blocked_by_guardrail` gap.
 - **FR-PLT-019**: The chat model, and the optional cheaper model for scheduled job turns,
@@ -227,6 +237,18 @@ a model name. A model is used only after it passes the same evaluation as the cu
   red teaming run against the published agent (R-20). Both run in CI
   (`.github/workflows/eval.yml`) against a test deployment, with federated sign-in to
   Azure and no stored secret.
+- **FR-PLT-021**: Miles MUST answer every Teams message and card button within Teams'
+  reply window. A turn that is not done within 3 seconds MUST post a short "Working on
+  it…" message (or a working card for a button), finish in the background, and replace
+  that message with the result. A retried Teams activity MUST NOT start a second run. A
+  turn cut off by a restart MUST have its message replaced with an apology within 10
+  minutes. Conversation state MUST survive restarts and more than one instance (durable
+  storage in Azure; in memory only on a developer's laptop).
+- **FR-PLT-022**: Because Planner can't limit an app to some plans (R-22), every Planner
+  call MUST pass one guard in code that allows only the plans of Miles's projects (and a
+  plan Miles has just created at kickoff). Task writes MUST also check that the task is
+  still in such a plan. A refused call MUST NOT reach Graph and MUST be logged as a
+  security event.
 
 ### Non-Functional Requirements
 

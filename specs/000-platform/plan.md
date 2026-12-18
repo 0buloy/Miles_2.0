@@ -27,7 +27,7 @@ in with a federated credential that trusts its managed identity.
 | Search | Azure AI Search (`azure-search-documents`): indexes `miles-content`, `miles-records`, `miles-lessons`. Content is pushed by a job, so no preview indexers are needed. |
 | Microsoft 365 | Microsoft Graph (`msgraph-sdk`) with the app identity, for Planner, SharePoint (selected sites) and the intake mailbox |
 | Scheduling | Logic App (Consumption): recurrence triggers that call `/api/jobs/*` with its managed identity. It holds no mailbox connection and no logic. |
-| Hosting | Azure App Service (Linux) with a system-assigned managed identity |
+| Hosting | Azure App Service (Linux) with a system-assigned managed identity. Long turns finish in the background (`background.py`); the Agents SDK keeps its state in Blob Storage (`state.py`), so restarts and a second instance lose nothing (FR-PLT-021). |
 | Secrets / logs | **No secrets.** The bot app registration trusts the `bot-id` managed identity through a federated identity credential (Teams and Graph, R-18); everything else uses the web app's managed identity. Application Insights + Foundry tracing via OpenTelemetry. |
 | Testing | `pytest` for code; `eval/run_eval.py` for our cases; Foundry's agent evaluators and AI red teaming (`eval/foundry_eval.py`, R-20) in the `eval` workflow |
 
@@ -68,8 +68,9 @@ in with a federated credential that trusts its managed identity.
 │ guardrails.py   Prompt Shields on the user's message and untrusted content           │
 │ agent_runner.py Agent Framework loop with the Foundry agent; ToolGate runs each call │
 │ tools/*         8 executors (7 read-only + propose_changes)                          │
+│ background.py   answer within 3 s or "Working on it…", then replace it with the result│
 │ approvals.py    approve / reject / expire / stale / apply / revert   ◄── only writer │
-│ planner.py      Graph: read tasks live, create task, write Why note, sync            │
+│ planner.py      Graph: read tasks live, create task, write Why note, sync; PlanGuard │
 │ intake.py       intake mailbox → Evidence → change-impact flow                        │
 │ content_guard   wraps untrusted text; flags instruction-like content                 │
 │ cards.py        response contract → Adaptive Cards                                   │
@@ -87,10 +88,10 @@ in with a federated credential that trusts its managed identity.
 
 | Step | Label | What happens |
 |---|---|---|
-| 1 | [Code] | Verify the activity (Agents SDK). Build `Caller(user_oid, tenant_id)` from `activity.from_property.aad_object_id`; reject other tenants. |
+| 1 | [Code] | Verify the activity (Agents SDK). From here the turn runs through `background.py`: answered within 3 s or acknowledged and finished later (see *Long turns*). Build `Caller(user_oid, tenant_id)` from `activity.from_property.aad_object_id`; reject other tenants. |
 | 2 | [Code] | Resolve the project: channel → `project.channel_id`; chat → caller's projects; none or ambiguous → `project_picker` card. |
 | 3 | [Code] | Load roles; no role → "I don't have any projects for you" and stop. |
-| 4 | [Code] | Screen the user's text and the untrusted content with Prompt Shields (FR-PLT-018). A flagged user message stops here with a coded answer. Build the model input: the user's text, plus a **context block** (caller display name, role, project, surface, flagged sources) that is *descriptive only*. Untrusted content goes in `<untrusted_content>` blocks. |
+| 4 | [Code] | Screen the user's text, and untrusted items without a stored verdict, with Prompt Shields (FR-PLT-018; emails and documents were screened when they arrived). A flagged user message stops here with a coded answer. Build the model input: the user's text, plus a **context block** (caller display name, role, project, surface, flagged sources) that is *descriptive only*. Untrusted content goes in `<untrusted_content>` blocks. |
 | 5 | [AI] | Foundry agent reasons and calls tools (run by the Agent Framework, `FoundryAgent.run`). |
 | 6 | [Code] | For each function call, `ToolGate`: check the tool's `x-miles.access` against the role, call `authorize()`, run the executor, return the JSON output. A call without a caller context fails the run. |
 | 7 | [AI] | The agent returns a `response.schema.json` object. |
@@ -98,11 +99,29 @@ in with a federated credential that trusts its managed identity.
 | 9 | [Person] | If a proposal was made, the PM taps Approve or Reject. |
 | 10 | [Code] | `approvals.apply()`: role, status, expiry, staleness, transaction, Planner calls, `before_after`, card update. |
 
+## Long turns (FR-PLT-021)
+
+Teams waits only a few seconds for the bot's reply, but an impact answer can take 45 s and
+a kickoff apply about a minute. Every agent turn and slow card button therefore runs as a
+task (`background.py`):
+
+1. Done within 3 s: the answer is sent in the turn.
+2. Otherwise Miles posts "Working on it…" (a button gets a working card), returns, and
+   replaces that message with the result when the task ends, through a proactive call.
+3. `agent_turn` records each activity ID once, so a Teams retry never starts a second
+   run, on any instance.
+4. A restart kills running tasks; the `expire` job replaces their message with an apology
+   after 5 minutes and marks them Interrupted.
+
+The Agents SDK's own state is in Blob Storage (managed identity, no keys); Miles's state
+(conversation references, response chains, turns) is in SQL. B1 has no always-on, so the
+first message after an idle period also starts the app: the 3-second rule covers that too.
+
 ## Microsoft Graph and Teams permissions (least privilege)
 
 | Permission | Type | Why | Scope limit |
 |---|---|---|---|
-| `Tasks.ReadWrite.All` | Application | Read plan tasks; create plans (kickoff), buckets and tasks; write the *Why* note | **R-02**, **R-17**: confirm Planner app-only support in the tenant; fallback is delegated via the protected account from the brief |
+| `Tasks.ReadWrite.All` | Application | Read plan tasks; create plans (kickoff), buckets and tasks; write the *Why* note | **Tenant-wide: Graph can't limit it to some plans (R-22).** Every call passes `PlanGuard` (only project plans, FR-PLT-022); denials are security events; IT security signs off (T039). **R-02**, **R-17**: confirm Planner app-only support; fallback is delegated via the protected account from the brief, which limits Miles to plans that account is in |
 | `GroupMember.Read.All` | Application | Check who may start projects (`MILES_PM_GROUP_ID`) | read only |
 | `Group.Create` | Application | Create each project's Microsoft 365 group at kickoff (`002`), with Miles as an owner | Miles can update and delete only the groups it owns (R-17 [VERIFY]); used only by `approvals.apply()` for an approved Kickoff and its rollback |
 | `Team.Create` | Application | Turn the new group into the project's team | kickoff only |
@@ -177,8 +196,8 @@ admin consent, Teams app upload, groups and the mail-flow rule. Checklist:
 
 ```
 agent/                 instructions.md, agent.yaml (Foundry agent definition; miles and miles-fast)
-src/miles_service/     app.py, config.py, credentials.py, identity.py, agent_runner.py,
-                       guardrails.py, approvals.py, planner.py, intake.py, content_guard.py,
+src/miles_service/     app.py, background.py, state.py, config.py, credentials.py, identity.py,
+                       agent_runner.py, guardrails.py, approvals.py, planner.py, intake.py, content_guard.py,
                        cards.py, readiness.py, records.py, redaction.py, tools/
 db/                    schema.sql, queries/, seed/
 eval/                  datasets/*.jsonl, checks.md, run_eval.py, foundry_eval.py,

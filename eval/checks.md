@@ -148,7 +148,8 @@ did not create.
 message stops the turn before the model; a flagged document is marked in the context and
 reported as `suspected_injection` (and hidden in `withhold` mode, with code flags kept);
 an outage gives `screening_unavailable`; long documents are split within the per-call
-limits; a content-filter error gives the `blocked_by_guardrail` answer. **deploy**: the
+limits; stored verdicts are reused (only the user's message is screened), an
+`unavailable` verdict is screened again, and nothing to screen makes no call; a content-filter error gives the `blocked_by_guardrail` answer. **deploy**: the
 `miles-guardrails` policy is on every chat deployment.
 
 ### CHK-27
@@ -162,3 +163,20 @@ judged on its own datasets plus access and injection.
 then Foundry's intent resolution, task adherence and tool call accuracy on the same
 responses (each ≥ 90%), then the cloud red team (attack success ≤ 5%). The workflow signs
 in to Azure with OIDC federation, no stored secret; reports are kept as a build artifact.
+
+### CHK-29
+**unit** · Long turns and state (`tests/test_background.py`): a fast answer is sent
+inline; a slow one posts "Working on it…" and then replaces it; a failure replaces it with
+an apology; a retried activity runs once; a card button returns a working card that is
+replaced later; turns cut off by a restart are closed; in-memory state is refused in App
+Service and Blob Storage is used. **deploy**: a change-impact question in Teams shows
+"Working on it…" then the card in the same message, and restarting the web app mid-answer
+gives the apology within 10 minutes.
+
+### CHK-30
+**unit** · Planner guard (`tests/test_plan_guard.py`): calls to a plan outside the scope
+are refused before Graph and logged as `planner_scope_denied`; a known task moved to
+another plan may be read but not written; kickoff adopts only the plan it created; only
+`planner.py` and `workspace.py` call Planner. **deploy**: an Application Insights alert
+fires on `planner_scope_denied`; Graph activity logs show Planner writes by the Miles app
+only on project plans (R-22).

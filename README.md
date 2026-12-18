@@ -53,7 +53,7 @@ Architecture, permissions and constraints: [specs/000-platform/plan.md](specs/00
 | `agent/` | Foundry agent definition (`agent.yaml`) and system prompt (`instructions.md`) |
 | `src/miles_service/` | The Miles service; deterministic parts are implemented, Graph/SQL/Search calls are stubs that name their task ID |
 | `db/` | T-SQL schema, the trace / readiness / link-health / change-log queries, synthetic seed data |
-| `eval/` | 74 evaluation cases, 28 checks, thresholds, harness, Foundry evaluators and red team, model choice |
+| `eval/` | 74 evaluation cases, 30 checks, thresholds, harness, Foundry evaluators and red team, model choice |
 | `appPackage/` | Teams app manifest (placeholders, built by `scripts/build_app_package.py`) |
 | `infra/` | Bicep for one resource group, parameters example, `deploy.sh` |
 | `scripts/` | Traceability check, agent publish, DB apply, seed, app package build |
@@ -108,7 +108,8 @@ evaluate. Moving to another subscription or tenant is at the end of the same fil
 
 Specs, contracts, schema, evaluation sets and the deterministic core (roles, trace rules,
 readiness, redaction, proposal validation, cards, the Agent Framework loop with its tool
-gate, Prompt Shields handling, model choice) are written and tested. The
+gate, Prompt Shields handling, model choice, background replies for long turns, the
+Planner scope guard) are written and tested. The
 integrations (Graph, SQL, Search, approvals apply) are stubs; `specs/*/tasks.md` lists the
 work. Day-1 checks that could change the design are the **[VERIFY]** items in
 [research.md](specs/000-platform/research.md).

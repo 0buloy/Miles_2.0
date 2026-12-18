@@ -230,6 +230,31 @@ resource sqlAllowAzure 'Microsoft.Sql/servers/firewallRules@2023-08-01' = {
   properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' }
 }
 
+// Agents SDK conversation state (FR-PLT-021): survives restarts and a second instance.
+// No account keys: the web app reaches it with its managed identity only.
+resource stateStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: take('${namePrefix}st${suffix}', 24)
+  location: location
+  kind: 'StorageV2'
+  sku: { name: 'Standard_LRS' }
+  properties: {
+    allowSharedKeyAccess: false
+    allowBlobPublicAccess: false
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
+  }
+}
+
+resource stateBlobs 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
+  parent: stateStorage
+  name: 'default'
+}
+
+resource stateContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: stateBlobs
+  name: 'bot-state'
+}
+
 // ---------- Miles service ----------
 resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
   name: '${base}-plan'
@@ -288,6 +313,7 @@ resource web 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'FOUNDRY_FAST_AGENT_NAME', value: hasFast ? 'miles-fast' : '' }
         { name: 'FOUNDRY_ACCOUNT_ENDPOINT', value: foundry.properties.endpoint }
         { name: 'MILES_SHIELD_MODE', value: shieldMode }
+        { name: 'MILES_STATE_STORAGE_URL', value: stateStorage.properties.primaryEndpoints.blob }
         { name: 'FOUNDRY_CHAT_DEPLOYMENT', value: chatDeployment.name }
         { name: 'FOUNDRY_FAST_DEPLOYMENT', value: hasFast ? fastDeploymentName : '' }
         { name: 'FOUNDRY_EMBEDDING_DEPLOYMENT', value: embeddingDeployment.name }
@@ -561,6 +587,17 @@ var roles = {
   searchIndexDataContributor: '8ebe5a00-799e-43f5-93ac-243d3dce84a7'
   searchServiceContributor: '7ca78c08-252a-4471-8644-bb5ff32d4ba0'
   cognitiveServicesUser: 'a97b65f3-24c7-4388-baec-2e87135dc908' // Prompt Shields (contentsafety) calls
+  storageBlobDataContributor: 'ba92f5b4-2d11-453d-a403-e96b0029c9fe' // Agents SDK state
+}
+
+resource webState 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: stateStorage
+  name: guid(stateStorage.id, web.id, roles.storageBlobDataContributor)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.storageBlobDataContributor)
+    principalId: web.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
 }
 
 resource webFoundryUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {

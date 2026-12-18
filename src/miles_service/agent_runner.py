@@ -58,6 +58,7 @@ class TurnInput:
     confirmed_codes: list[str] = field(default_factory=list)
     pm_choice: str | None = None                 # "new" | "none" from the match card
     task: str | None = None                      # e.g. "suggest_links" for the digest job
+    prescreened: dict[str, str] = field(default_factory=dict)  # source -> stored Prompt Shields verdict
 
 
 @dataclass
@@ -212,7 +213,7 @@ class AgentRunner:
 
     async def run(self, turn: TurnInput) -> TurnResult:
         screening = await guardrails.screen(
-            self.shield if self.shield_mode != "off" else None, turn.user_text, turn.untrusted
+            self.shield if self.shield_mode != "off" else None, turn.user_text, turn.untrusted, turn.prescreened
         )
         if screening.prompt_attack:
             log.warning("prompt_attack_blocked", extra={"correlation_id": turn.correlation_id})

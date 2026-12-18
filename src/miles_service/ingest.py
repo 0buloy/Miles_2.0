@@ -7,7 +7,9 @@ INDEXES = ("miles-content", "miles-records", "miles-lessons")
 
 async def ingest_project_files(project_id: str) -> int:
     """Changed files in the project site (Sites.Selected) -> chunks -> embeddings ->
-    miles-content with project_id, plus Document evidence rows. Task T022."""
+    miles-content with project_id, plus Document evidence rows. Each new or changed file is
+    screened once with guardrails.screen_document() and the verdict stored in
+    evidence.screening (FR-PLT-018). Task T022."""
     raise NotImplementedError("T022: ingestion")
 
 

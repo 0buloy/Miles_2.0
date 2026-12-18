@@ -29,8 +29,8 @@ model choice once the demo data is in.
 
 This creates the resource group with: Foundry account + project + model deployments (with
 the `miles-guardrails` policy), App Service plan + web app (managed identities), Azure SQL
-(Entra-only), Azure AI Search, Application Insights, the scheduler identity and the bot
-identity. There is no Key Vault: Miles stores no secret (FR-PLT-014). Run it a **second time** after
+(Entra-only), Azure AI Search, a storage account for the bot's conversation state (no
+keys), Application Insights, the scheduler identity and the bot identity. There is no Key Vault: Miles stores no secret (FR-PLT-014). Run it a **second time** after
 step 3.1 with `botAppId` set: that adds the Bot Service registration, its Teams channel and
 one small scheduler Logic App per job (each only calls `POST /api/jobs/{name}`), and the
 **site-grant** Logic App (§3.7).
@@ -42,7 +42,11 @@ one small scheduler Logic App per job (each only calls `POST /api/jobs/{name}`),
    in `botAppId`, and re-run `deploy.sh`. The second run adds a federated identity
    credential that trusts the bot managed identity, so Teams and Graph work without a
    secret (R-18), and warns if the registration still has a secret or certificate.
-2. **Graph application permissions** from `plan.md`, with admin consent.
+2. **Graph application permissions** from `plan.md`, with admin consent. `Tasks.ReadWrite.All`
+   reaches every plan in the tenant; Miles limits itself in code, and IT security signs off
+   on that (R-22, T039). Ask the tenant admin to send **Microsoft Graph activity logs** to
+   the Miles Log Analytics workspace, so Planner writes by Miles can be audited, and keep
+   Owner/Contributor on the resource group to the named delivery leads.
 3. **Sites.Selected**: nothing to grant by hand. Each project team's site is granted to
    Miles by the site-grant workflow when the team is created (§3.7, R-10).
 4. **Intake mailbox** `miles-intake@`, the mail-flow rule, and the RBAC for Applications

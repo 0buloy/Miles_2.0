@@ -15,6 +15,7 @@ dependencies = [
     "jsonschema>=4.23",
     "microsoft-agents-hosting-aiohttp>=1.11,<2",
     "microsoft-agents-authentication-msal>=1.11,<2",
+    "microsoft-agents-storage-blob>=1.11,<2",
     "msgraph-sdk>=1.68",
     "mssql-python>=1.0",
     "pyyaml>=6.0",

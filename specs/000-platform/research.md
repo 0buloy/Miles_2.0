@@ -8,7 +8,7 @@ finding can stop the build.
 |---|---|---|
 | R-01 | [VERIFY] | What Foundry *Publish to Teams* supports |
 | R-02 | [VERIFY] | Planner with application permissions |
-| R-03 | [VERIFY] | Shared intake mailbox route |
+| R-03 | [VERIFY] | Email intake: shared mailbox, plus addresses and the older-project rule |
 | R-04 | [VERIFY] | Subscription, region and quota; models chosen by evaluation |
 | R-05 | [VERIFY] | Teams custom app approval |
 | R-06 | Open | Hackathon tenant or our own |
@@ -28,6 +28,7 @@ finding can stop the build.
 | R-20 | Decided + [VERIFY] | Foundry agent evaluators and AI red teaming in CI |
 | R-21 | Watch | Later: hosted agents, MCP tools, kickoff as a workflow, Microsoft 365 Copilot |
 | R-22 | Decided + sign-off | Planner permission is tenant-wide: guard, monitoring, fallback |
+| R-23 | Watch | Agent 365 agent user: Miles with its own Microsoft 365 account |
 
 ---
 
@@ -52,15 +53,33 @@ finding can stop the build.
 - **Owner**: SQL, tools & access lead. **Fallback**: the protected Miles account from the
   brief, used with delegated permissions for Planner calls only (token kept in a Key Vault added for this fallback only; FR-PLT-014 reopened).
 
-### R-03 · Shared intake mailbox [VERIFY]
-- **Question**: Can an Exchange mail-flow rule Bcc project-address mail to
-  `miles-intake@`, and can RBAC for Applications limit the app's `Mail.ReadWrite` to that
-  one mailbox?
-- **Day-1 check**: send mail to `phoenix@`; confirm a copy arrives in the intake mailbox
-  with the original `To` header. Confirm that the app can read the intake mailbox and gets
-  403 on any other mailbox.
-- **Owner**: Solution architect / IT. **Fallback**: the brief's protected account as
-  group owner receiving group mail, read with delegated `Mail.Read`.
+### R-03 · Email intake: one shared mailbox, two routes [VERIFY]
+- **Design**: Miles has no mailbox of its own. One shared, unlicensed mailbox
+  (`miles-intake@…`) receives project email; nobody signs in to it. People loop Miles in
+  by putting the project's address in To or Cc. Answers go to Teams, never by email, so
+  Miles needs no `Mail.Send`.
+  - **Projects created by Miles** (`002`): the project address is a plus address on the
+    intake mailbox (`miles-intake+unicorn@…`, FR-KO-017), so mail arrives directly with
+    no admin step per project.
+  - **Older projects** with their own group address (`phoenix@…`): an Exchange mail-flow
+    rule Bcc's their mail to the intake mailbox.
+  - Intake maps the `To`/`Cc` address to exactly one project (`intake.project_for_recipients`);
+    no match or several matches go to the *Unmatched* folder.
+- **Question**: Does plus addressing deliver `miles-intake+unicorn@…` with the original
+  `To` header? Does the mail-flow rule keep the original `To` on the Bcc copy? Can RBAC
+  for Applications limit the app's `Mail.ReadWrite` to the intake mailbox?
+- **Day-1 checks**:
+  1. Send mail to `miles-intake+unicorn@…`; confirm it lands in the intake mailbox with
+     that address in `To` (also R-17 check 10).
+  2. Send mail to `phoenix@…`; confirm the Bcc copy arrives with `phoenix@…` in `To`.
+  3. Send one mail to both `phoenix@…` and `miles-intake+unicorn@…`; confirm it goes to
+     *Unmatched* and is not filed under either project.
+  4. With the app token, read the intake mailbox; confirm 403 on any other mailbox.
+- **Owner**: Solution architect / IT.
+- **Fallbacks**: no plus addressing → a per-project group address with the mail-flow
+  rule, set up by IT at kickoff; the mail-flow rule or the RBAC scope fails → the brief's
+  protected account as group owner receiving group mail, read with delegated `Mail.Read`.
+  Later, an Agent 365 agent user may replace that account (R-23).
 
 ### R-04 · Subscription, region, models and quota [VERIFY]
 - **Question**: Which subscription (organiser credits or our own), which region, and
@@ -206,7 +225,7 @@ finding can stop the build.
   9. (Private opt-in) Planner tab in it; its site and the site-grant workflow with the
      channel ID; reading its messages for decision capture (`004`).
   10. Is **plus addressing** on for the intake mailbox, so `miles-intake+unicorn@…`
-      arrives with the original `To` header?
+      arrives with the original `To` header? (Same as R-03 check 1.)
 - **Fallbacks**: Miles cannot create or delete teams → the brief's protected account
   creates them, or an admin creates the team and Miles reuses it (User Story 3); naming
   policy → show the final name on the welcome post; no site-grant workflow → the admin
@@ -331,3 +350,45 @@ finding can stop the build.
   project team at kickoff). Costs: a licensed account, MFA/Conditional Access exceptions,
   and a refresh token to protect.
 
+### R-23 · Agent 365 agent user: Miles with its own Microsoft 365 account (watch)
+- **What it is**: Microsoft Agent 365 and Entra Agent ID give an agent its own identity.
+  An optional **agent user** account adds the parts of a person's account: with the
+  right licence, a mailbox, OneDrive, and a Teams presence that people can chat with,
+  @mention and Cc like a colleague.
+- **What we found (2026-12-18, to confirm)**:
+  - Agent 365 is reported generally available since 1 May 2026, licensed per user (about
+    $15 per user per month standalone, or included in Microsoft 365 E7), and switched on
+    by an admin in the Microsoft 365 admin center.
+  - The agent user, the part with the mailbox and Teams account, is described in
+    Microsoft Learn as optional, and reported as preview or Frontier-programme only.
+  - Whether the agent user's mailbox needs its own licence is not clear from public
+    sources.
+  - Reported setup delays: 5 to 30 minutes for the mailbox, up to 24 hours for Teams.
+- **What it would change for Miles**:
+  - People Cc "Miles" from the address book instead of a plus address; intake would read
+    Miles's own mailbox.
+  - It is a governed version of the brief's "Miles user account" (R-02, R-03 fallbacks),
+    managed through Entra Agent ID rather than as a person's account with a password and
+    MFA exceptions. If confirmed, it would be the preferred fallback for Planner
+    (delegated, member-only plans) and email.
+  - It does not replace the Teams layer: Approve cards, channel @mentions and digests
+    still come from the Agents SDK bot (R-01).
+- **Why not now**: the agent user depends on a preview programme and licences that the
+  hackathon tenant may not have (R-04, R-06), and the current design works without it.
+- **Checks before adopting**:
+  1. Does our tenant have Agent 365 and access to agent users? What do the agent and its
+     mailbox cost?
+  2. Can the agent user be blocked from sending email (no `Mail.Send`, or a transport
+     rule), so Miles stays propose-only (Constitution II)?
+  3. Can its mailbox be limited to the projects' mail, and can a mail-flow rule or
+     distribution list keep the project-to-address mapping that intake relies on?
+  4. Do our function-tool executors and the secretless setup (R-18) work with the agent
+     identity, or does the bot keep its own app registration beside it?
+  5. Does Constitution III still hold: identity from the Teams token, email treated as
+     data, every call checked in code?
+- **Revisit when**: agent users are generally available in our tenant, or the R-02/R-03
+  fallbacks are needed.
+- **Sources**: [Agent 365 identity (Microsoft Learn)](https://learn.microsoft.com/en-us/microsoft-agent-365/developer/identity);
+  [MC1296867, Agent 365 GA](https://msmessagecenter.com/MC1296867/);
+  [Agent 365 licensing](https://o365hq.com/blog/microsoft-agent-365-what-it-does-licensing-and-who-needs-a-license);
+  [Entra agent user setup notes](https://github.com/github/awesome-copilot/blob/main/skills/entra-agent-user/SKILL.md).

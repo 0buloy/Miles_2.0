@@ -49,8 +49,8 @@ one small scheduler Logic App per job (each only calls `POST /api/jobs/{name}`),
    Owner/Contributor on the resource group to the named delivery leads.
 3. **Sites.Selected**: nothing to grant by hand. Each project team's site is granted to
    Miles by the site-grant workflow when the team is created (§3.7, R-10).
-4. **Intake mailbox** `miles-intake@`, the mail-flow rule, and the RBAC for Applications
-   scope (R-03).
+4. **Intake mailbox** `miles-intake@` with plus addressing on, the mail-flow rule for
+   older projects' group addresses, and the RBAC for Applications scope (R-03).
 5. **PM group and team policies.** Create an Entra security group of the people who may
    start projects and put its ID in `pmGroupId`; re-run `deploy.sh`. Miles creates one
    private team per project at kickoff (`002`). Check the tenant's group naming policy,
@@ -108,7 +108,8 @@ report.
 1. In Teams, 1:1 with Miles as the Phoenix PM: *"What does REQ-004 require?"*. You get an
    answer card with sources.
 2. As a Unicorn-only member: *"What's in Phoenix?"*. You get no access.
-3. Send a test mail to `phoenix@`. Within 2 minutes the PM gets a match card.
+3. Send a test mail to `phoenix@`. Within 2 minutes the PM gets a match card. After a
+   kickoff, do the same with the new project's plus address (`miles-intake+<id>@…`, R-03).
 4. As the Phoenix PM, opt in to change alerts, then in Planner move TSK-002's due date
    to 15 Jan. Within 20 minutes (working hours) you get a "Planner changes" card saying
    MS-02 went from Green to Red (`008`, CHK-22).

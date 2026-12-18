@@ -9,12 +9,13 @@ description: >-
   Project delivery agent: knows why each Planner task exists, traces change impact,
   checks milestone readiness and reuses lessons. Proposes; never applies.
 
-model: ${FOUNDRY_CHAT_DEPLOYMENT}          # chat model deployment name (research R-04)
+model: ${FOUNDRY_CHAT_DEPLOYMENT}          # chat model deployment, chosen by evaluation (research R-04)
 instructions_file: instructions.md
 temperature: 0.2
 
 # Function tools: executed by the Miles service, never by Foundry, so that the
-# caller identity is injected in code (Constitution III). Only the `name`,
+# caller identity is injected in code (Constitution III). The service runs the loop
+# with the Microsoft Agent Framework; every call passes its ToolGate (research R-07). Only the `name`,
 # `description`, `parameters` and `strict` fields of each contract are sent to Foundry;
 # `returns` and `x-miles` stay in the service.
 tools_dir: ../specs/000-platform/contracts/tools
@@ -36,6 +37,12 @@ response_format:
   strict: true
   schema_file: ../specs/000-platform/contracts/response.schema.json
 
+# Same definition on the cheaper deployment, for scheduled job turns only
+# (`publish_agent.py --fast`). Publish it only if that model passed the job datasets (R-04).
+fast:
+  name: miles-fast
+  model: ${FOUNDRY_FAST_DEPLOYMENT}
+
 metadata:
-  constitution: "1.0.0"
+  constitution: "1.3.0"
   spec: "000-platform"

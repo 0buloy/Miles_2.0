@@ -1,0 +1,59 @@
+name: eval
+
+# Release gate against a deployed test environment (Constitution VIII, FR-PLT-019, FR-PLT-020):
+# our own cases, then Foundry's agent evaluators on the same responses, then the cloud red team.
+# Needs a GitHub environment "eval" with OIDC federation to Azure (no secrets) and these
+# variables: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, FOUNDRY_PROJECT_ENDPOINT,
+# FOUNDRY_JUDGE_DEPLOYMENT, MILES_EVAL_URL, and optionally FOUNDRY_AGENT_VERSION.
+# Without them the job is skipped, so forks and new clones stay green.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"     # Mondays: catches model or service drift
+  push:
+    branches: [main]
+    paths:
+      - "agent/**"
+      - "specs/000-platform/contracts/**"
+      - "infra/main.bicep"
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  foundry:
+    if: vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    environment: eval
+    env:
+      FOUNDRY_PROJECT_ENDPOINT: ${{ vars.FOUNDRY_PROJECT_ENDPOINT }}
+      FOUNDRY_JUDGE_DEPLOYMENT: ${{ vars.FOUNDRY_JUDGE_DEPLOYMENT }}
+      FOUNDRY_AGENT_NAME: miles
+      FOUNDRY_AGENT_VERSION: ${{ vars.FOUNDRY_AGENT_VERSION }}
+      MILES_EVAL_URL: ${{ vars.MILES_EVAL_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[dev]"
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Our cases (EV-*)
+        run: python eval/run_eval.py --all --json-out eval/reports/run.json
+      - name: Foundry agent evaluators (intent, task adherence, tool calls)
+        run: python eval/foundry_eval.py quality --run eval/reports/run.json --json-out eval/reports/quality.json
+      - name: Foundry red team
+        run: python eval/foundry_eval.py redteam --json-out eval/reports/redteam.json
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-reports
+          path: eval/reports/

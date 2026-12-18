@@ -17,9 +17,18 @@ from __future__ import annotations
 
 from datetime import date
 
+from .planner import PlanGuard
+
 
 class WorkspaceClient:
-    """Thin wrapper over msgraph-sdk with the app identity. Task T213."""
+    """Thin wrapper over msgraph-sdk with the app identity. Task T213.
+
+    Planner calls pass the same PlanGuard as planner.py (FR-PLT-022): a plan Miles creates
+    here is adopted into the scope; a reused plan must already be the project's plan in SQL.
+    """
+
+    def __init__(self, plan_guard: PlanGuard):
+        self.plan_guard = plan_guard
 
     # ---------- Team ----------
 
@@ -66,26 +75,34 @@ class WorkspaceClient:
     # ---------- Plan ----------
 
     async def create_plan(self, group_id: str, title: str) -> str:
-        """POST /planner/plans with the project team's group as container."""
+        """POST /planner/plans with the project team's group as container; the new plan ID is
+        passed to plan_guard.adopt_created_plan()."""
         raise NotImplementedError("T213: create plan")
 
     async def delete_plan(self, plan_id: str) -> None:
+        self.plan_guard.plan(plan_id, "delete_plan")
         raise NotImplementedError("T213: delete plan (rollback for a reused team)")
 
     async def add_planner_tab(self, team_id: str, channel_id: str, plan_id: str, title: str) -> str:
         """Planner tab in the project channel; in a private channel, if Teams has no Planner tab
         there, a website tab that opens the plan (R-17)."""
+        self.plan_guard.plan(plan_id, "add_tab")
         raise NotImplementedError("T213: add Planner tab")
 
     async def create_bucket(self, plan_id: str, name: str, order_hint: str) -> str:
+        self.plan_guard.plan(plan_id, "create_bucket")
         raise NotImplementedError("T213: create bucket")
 
     async def create_dated_task(self, plan_id: str, bucket_id: str, title: str, start: date | None,
                                 due: date | None, assignee_oid: str | None, why_note: str) -> str:
         """Kickoff only: the one time Miles sets dates and an assignee (Constitution I, 1.3.0)."""
+        self.plan_guard.plan(plan_id, "create_task")
         raise NotImplementedError("T213: create task with first dates")
 
-    async def delete_task(self, task_id: str, etag: str) -> None:
+    async def delete_task(self, plan_id: str, task_id: str, etag: str) -> None:
+        """Rollback for a reused plan: only tasks this kickoff created in that plan."""
+        self.plan_guard.plan(plan_id, "delete_task")
+        self.plan_guard.read_task(task_id)
         raise NotImplementedError("T213: delete a task Miles created (rollback for a reused plan)")
 
     # ---------- Files (finish stage) ----------

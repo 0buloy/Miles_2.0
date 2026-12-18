@@ -57,9 +57,11 @@ CREATE TABLE kickoff_document (
     content VARBINARY(MAX) NOT NULL,           -- at most 25 MB
     sha256 CHAR(64) NOT NULL,
     received_at DATETIME2 NOT NULL CONSTRAINT df_kickoff_document_received DEFAULT SYSUTCDATETIME(),
+    screening NVARCHAR(12) NULL,               -- Prompt Shields verdict when staged (FR-PLT-018)
     CONSTRAINT pk_kickoff_document PRIMARY KEY (document_id),
     CONSTRAINT fk_kickoff_document_project FOREIGN KEY (project_id) REFERENCES project (project_id),
-    CONSTRAINT ck_kickoff_document_size CHECK (DATALENGTH(content) <= 26214400)
+    CONSTRAINT ck_kickoff_document_size CHECK (DATALENGTH(content) <= 26214400),
+    CONSTRAINT ck_kickoff_document_screening CHECK (screening IN ('clean', 'flagged', 'unavailable'))
 );
 
 CREATE INDEX ix_kickoff_document_pm
@@ -107,12 +109,15 @@ CREATE TABLE evidence (
     external_id NVARCHAR(400) NULL,            -- message or file ID, for de-duplication
     author_hint NVARCHAR(200) NULL,            -- display text only, never an identity
     captured_at DATETIME2 NOT NULL CONSTRAINT df_evidence_captured DEFAULT SYSUTCDATETIME(),
+    screening NVARCHAR(12) NULL,               -- Prompt Shields verdict when stored (FR-PLT-018)
+    screened_at DATETIME2 NULL,
     CONSTRAINT pk_evidence PRIMARY KEY (evidence_id),
     CONSTRAINT fk_evidence_project FOREIGN KEY (project_id) REFERENCES project (project_id),
     CONSTRAINT uq_evidence_code UNIQUE (project_id, code),
     CONSTRAINT ck_evidence_kind CHECK (
         kind IN ('Document', 'Email', 'ChatMessage', 'ChannelMessage', 'PlannerTask', 'Manual')
-    )
+    ),
+    CONSTRAINT ck_evidence_screening CHECK (screening IN ('clean', 'flagged', 'unavailable'))
 );
 
 CREATE UNIQUE INDEX ux_evidence_external
@@ -474,3 +479,21 @@ CREATE TABLE agent_session (
     CONSTRAINT pk_agent_session PRIMARY KEY (teams_conversation_id, project_id),
     CONSTRAINT fk_session_project FOREIGN KEY (project_id) REFERENCES project (project_id)
 );
+
+-- One row per Teams activity that runs the agent (FR-PLT-021, background.py). The primary
+-- key stops a retried activity from starting a second run; the expire job closes turns
+-- left Running by a restart. Rows are deleted after 7 days.
+CREATE TABLE agent_turn (
+    activity_id NVARCHAR(200) NOT NULL,
+    conversation_id NVARCHAR(400) NOT NULL,
+    reference NVARCHAR(MAX) NOT NULL,          -- serialised ConversationReference
+    ack_activity_id NVARCHAR(200) NULL,        -- the "Working on it" message or the card to replace
+    status NVARCHAR(12) NOT NULL CONSTRAINT df_agent_turn_status DEFAULT 'Running',
+    started_at DATETIME2 NOT NULL CONSTRAINT df_agent_turn_started DEFAULT SYSUTCDATETIME(),
+    finished_at DATETIME2 NULL,
+    CONSTRAINT pk_agent_turn PRIMARY KEY (activity_id),
+    CONSTRAINT ck_agent_turn_status CHECK (status IN ('Running', 'Done', 'Failed', 'Interrupted'))
+);
+
+CREATE INDEX ix_agent_turn_running
+    ON agent_turn (status, started_at);

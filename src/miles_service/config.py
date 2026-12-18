@@ -24,6 +24,13 @@ def _req(env: dict[str, str], name: str) -> str:
     return value
 
 
+def _shield_mode(value: str) -> str:
+    mode = value.strip().lower()
+    if mode not in {"withhold", "flag", "off"}:
+        raise ConfigError(f"MILES_SHIELD_MODE must be flag, withhold or off, not {value!r}")
+    return mode
+
+
 @dataclass(frozen=True)
 class ReadinessSettings:
     red_risk_score: int = 15
@@ -62,6 +69,13 @@ class Settings:
     site_grant_url: str = ""            # site-grant workflow for private channel sites (002, FR-KO-020)
     site_grant_caller_client_id: str = ""  # managed identity the service uses to call it
     appinsights_connection_string: str | None = None
+    agent_version: str = ""             # pin a published version; empty = latest (R-07)
+    fast_agent_name: str = ""           # optional second agent on the cheaper model, for job turns (R-04)
+    foundry_account_endpoint: str = ""  # https://<account>.cognitiveservices.azure.com, for Prompt Shields
+    shield_mode: str = "flag"           # flag | withhold | off (FR-PLT-018, R-19)
+    bot_app_id: str = ""                # the bot's app registration; Graph application permissions
+    bot_identity_client_id: str = ""    # managed identity trusted by the app's federated credential (R-18)
+    state_storage_url: str = ""         # Blob endpoint for the Agents SDK state (FR-PLT-021); empty = memory (local)
     proposal_ttl_hours: int = 72
     match_confident_score: float = 0.75
     max_tool_rounds: int = 8
@@ -89,6 +103,13 @@ class Settings:
             site_grant_url=env.get("MILES_SITE_GRANT_URL", ""),
             site_grant_caller_client_id=env.get("MILES_SITE_GRANT_CALLER_CLIENT_ID", ""),
             appinsights_connection_string=env.get("APPLICATIONINSIGHTS_CONNECTION_STRING") or None,
+            agent_version=env.get("FOUNDRY_AGENT_VERSION", ""),
+            fast_agent_name=env.get("FOUNDRY_FAST_AGENT_NAME", ""),
+            foundry_account_endpoint=env.get("FOUNDRY_ACCOUNT_ENDPOINT", ""),
+            shield_mode=_shield_mode(env.get("MILES_SHIELD_MODE", "flag")),
+            bot_app_id=env.get("MILES_BOT_APP_ID", ""),
+            bot_identity_client_id=env.get("MILES_BOT_IDENTITY_CLIENT_ID", ""),
+            state_storage_url=env.get("MILES_STATE_STORAGE_URL", ""),
             proposal_ttl_hours=int(env.get("MILES_PROPOSAL_TTL_HOURS", "72")),
             match_confident_score=float(env.get("MATCH_CONFIDENT_SCORE", "0.75")),
             max_tool_rounds=int(env.get("MILES_MAX_TOOL_ROUNDS", "8")),

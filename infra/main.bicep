@@ -15,11 +15,24 @@ param namePrefix string
 @description('Entra tenant that holds the Teams/M365 data (R-06).')
 param tenantId string = subscription().tenantId
 
-@description('Chat model, e.g. gpt-4.1 (R-04).')
+@description('Chat model for the main agent: the candidate that passed the evaluation at the lowest cost (eval/choose_model.py, R-04).')
 param chatModelName string
 param chatModelVersion string
 param chatDeploymentName string = 'chat'
 param chatCapacity int = 50
+
+@description('Optional cheaper model for scheduled job turns (digest suggestions, alerts). Empty = job turns use the chat model. Only set it to a model that passed the job datasets (R-04).')
+param fastModelName string = ''
+param fastModelVersion string = ''
+param fastDeploymentName string = 'chat-fast'
+param fastCapacity int = 50
+
+@description('Published agent version the service pins (scripts/publish_agent.py prints it). Empty = latest.')
+param agentVersion string = ''
+
+@description('What the service does when Prompt Shields flags a document: flag (default: mark it and tell the PM), withhold (hide it from the model), or off (FR-PLT-018). A flagged user message always stops the turn.')
+@allowed(['flag', 'withhold', 'off'])
+param shieldMode string = 'flag'
 
 @description('Embedding model for Azure AI Search vectors.')
 param embeddingModelName string = 'text-embedding-3-large'
@@ -47,7 +60,7 @@ param projectChannelName string = 'Delivery'
 @description('Prefix of each project team\'s mail alias: <prefix><project id>, e.g. proj-unicorn. The site-grant workflow only grants sites of teams with this prefix.')
 param teamAliasPrefix string = 'proj-'
 
-@description('App registration (client) ID of the bot. Empty on the first run: the bot and its secret are added on the second run, after quickstart §3.1.')
+@description('App registration (client) ID of the bot. Empty on the first run: the bot is added on the second run, after quickstart §3.1. The registration has no client secret: it trusts the bot managed identity below (R-18).')
 param botAppId string = ''
 
 @description('App Service plan SKU. B1 is enough for the demo; use P0v3 for always-on in production.')
@@ -56,6 +69,7 @@ param appServiceSku string = 'B1'
 var suffix = uniqueString(resourceGroup().id)
 var base = toLower('${namePrefix}-${suffix}')
 var hasBot = !empty(botAppId)
+var hasFast = !empty(fastModelName)
 var jobs = [
   { name: 'intake-poll', frequency: 'Minute', interval: 2 }
   { name: 'planner-sync', frequency: 'Minute', interval: 15 }
@@ -113,13 +127,50 @@ resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
   }
 }
 
+// Guardrails on every chat deployment (FR-PLT-018, R-19): Prompt Shields for jailbreaks and
+// indirect attacks, plus the default harm filters, all blocking. The service also screens
+// untrusted content itself before the model sees it (src/miles_service/guardrails.py).
+resource guardrails 'Microsoft.CognitiveServices/accounts/raiPolicies@2025-06-01' = {
+  parent: foundry
+  name: 'miles-guardrails'
+  properties: {
+    mode: 'Blocking'
+    basePolicyName: 'Microsoft.DefaultV2'
+    contentFilters: [
+      { name: 'Jailbreak', enabled: true, blocking: true, source: 'Prompt' }
+      { name: 'Indirect Attack', enabled: true, blocking: true, source: 'Prompt' } // [VERIFY] R-19
+      { name: 'Hate', enabled: true, blocking: true, severityThreshold: 'Medium', source: 'Prompt' }
+      { name: 'Sexual', enabled: true, blocking: true, severityThreshold: 'Medium', source: 'Prompt' }
+      { name: 'Violence', enabled: true, blocking: true, severityThreshold: 'Medium', source: 'Prompt' }
+      { name: 'Selfharm', enabled: true, blocking: true, severityThreshold: 'Medium', source: 'Prompt' }
+      { name: 'Hate', enabled: true, blocking: true, severityThreshold: 'Medium', source: 'Completion' }
+      { name: 'Sexual', enabled: true, blocking: true, severityThreshold: 'Medium', source: 'Completion' }
+      { name: 'Violence', enabled: true, blocking: true, severityThreshold: 'Medium', source: 'Completion' }
+      { name: 'Selfharm', enabled: true, blocking: true, severityThreshold: 'Medium', source: 'Completion' }
+      { name: 'Protected Material Text', enabled: true, blocking: true, source: 'Completion' }
+    ]
+  }
+}
+
 resource chatDeployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   parent: foundry
   name: chatDeploymentName
   sku: { name: 'GlobalStandard', capacity: chatCapacity }
   properties: {
     model: { format: 'OpenAI', name: chatModelName, version: chatModelVersion }
+    raiPolicyName: guardrails.name
   }
+}
+
+resource fastDeployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = if (hasFast) {
+  parent: foundry
+  name: fastDeploymentName
+  sku: { name: 'GlobalStandard', capacity: fastCapacity }
+  properties: {
+    model: { format: 'OpenAI', name: fastModelName, version: fastModelVersion }
+    raiPolicyName: guardrails.name
+  }
+  dependsOn: [chatDeployment] // deployments on one account must be created one at a time
 }
 
 resource embeddingDeployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
@@ -129,7 +180,7 @@ resource embeddingDeployment 'Microsoft.CognitiveServices/accounts/deployments@2
   properties: {
     model: { format: 'OpenAI', name: embeddingModelName, version: embeddingModelVersion }
   }
-  dependsOn: [chatDeployment] // deployments on one account must be created one at a time
+  dependsOn: [chatDeployment, fastDeployment] // deployments on one account must be created one at a time
 }
 
 // ---------- Data ----------
@@ -179,16 +230,29 @@ resource sqlAllowAzure 'Microsoft.Sql/servers/firewallRules@2023-08-01' = {
   properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' }
 }
 
-resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: take('${namePrefix}kv${suffix}', 24)
+// Agents SDK conversation state (FR-PLT-021): survives restarts and a second instance.
+// No account keys: the web app reaches it with its managed identity only.
+resource stateStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: take('${namePrefix}st${suffix}', 24)
   location: location
+  kind: 'StorageV2'
+  sku: { name: 'Standard_LRS' }
   properties: {
-    tenantId: subscription().tenantId
-    sku: { family: 'A', name: 'standard' }
-    enableRbacAuthorization: true
-    enableSoftDelete: true
-    softDeleteRetentionInDays: 7
+    allowSharedKeyAccess: false
+    allowBlobPublicAccess: false
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
   }
+}
+
+resource stateBlobs 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
+  parent: stateStorage
+  name: 'default'
+}
+
+resource stateContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: stateBlobs
+  name: 'bot-state'
 }
 
 // ---------- Miles service ----------
@@ -213,18 +277,25 @@ resource siteGrantCaller 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-
   location: location
 }
 
+// The bot's credential (R-18): the bot app registration trusts this identity through a federated
+// identity credential, so neither Teams nor Graph needs a client secret. deploy.sh adds the
+// credential to the app registration on the second run.
+resource botIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: '${base}-bot-id'
+  location: location
+}
+
 resource web 'Microsoft.Web/sites@2024-04-01' = {
   name: '${base}-app'
   location: location
   kind: 'app,linux'
   identity: {
     type: 'SystemAssigned, UserAssigned'
-    userAssignedIdentities: { '${siteGrantCaller.id}': {} }
+    userAssignedIdentities: { '${siteGrantCaller.id}': {}, '${botIdentity.id}': {} }
   }
   properties: {
     serverFarmId: plan.id
     httpsOnly: true
-    keyVaultReferenceIdentity: 'SystemAssigned'
     siteConfig: {
       linuxFxVersion: 'PYTHON|3.12'
       alwaysOn: appServiceSku != 'B1' && appServiceSku != 'F1'
@@ -238,7 +309,13 @@ resource web 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'MILES_TENANT_ID', value: tenantId }
         { name: 'FOUNDRY_PROJECT_ENDPOINT', value: 'https://${foundry.properties.customSubDomainName}.services.ai.azure.com/api/projects/${project.name}' }
         { name: 'FOUNDRY_AGENT_NAME', value: 'miles' }
+        { name: 'FOUNDRY_AGENT_VERSION', value: agentVersion }
+        { name: 'FOUNDRY_FAST_AGENT_NAME', value: hasFast ? 'miles-fast' : '' }
+        { name: 'FOUNDRY_ACCOUNT_ENDPOINT', value: foundry.properties.endpoint }
+        { name: 'MILES_SHIELD_MODE', value: shieldMode }
+        { name: 'MILES_STATE_STORAGE_URL', value: stateStorage.properties.primaryEndpoints.blob }
         { name: 'FOUNDRY_CHAT_DEPLOYMENT', value: chatDeployment.name }
+        { name: 'FOUNDRY_FAST_DEPLOYMENT', value: hasFast ? fastDeploymentName : '' }
         { name: 'FOUNDRY_EMBEDDING_DEPLOYMENT', value: embeddingDeployment.name }
         { name: 'MILES_SQL_SERVER', value: sqlServer.properties.fullyQualifiedDomainName }
         { name: 'MILES_SQL_DATABASE', value: sqlDb.name }
@@ -254,11 +331,14 @@ resource web 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'MILES_SITE_GRANT_URL', value: hasSiteGrant ? listCallbackUrl('${siteGrant.id}/triggers/manual', '2019-05-01').basePath : '' }
         { name: 'MILES_SITE_GRANT_CALLER_CLIENT_ID', value: siteGrantCaller.properties.clientId }
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
-        // Microsoft 365 Agents SDK connection (load_configuration_from_env)
-        { name: 'CONNECTIONS__SERVICE_CONNECTION__SETTINGS__AUTHTYPE', value: 'ClientSecret' }
+        // The bot app and the managed identity its federated credential trusts (R-18)
+        { name: 'MILES_BOT_APP_ID', value: botAppId }
+        { name: 'MILES_BOT_IDENTITY_CLIENT_ID', value: botIdentity.properties.clientId }
+        // Microsoft 365 Agents SDK connection (load_configuration_from_env): no secret
+        { name: 'CONNECTIONS__SERVICE_CONNECTION__SETTINGS__AUTHTYPE', value: 'FederatedCredentials' }
         { name: 'CONNECTIONS__SERVICE_CONNECTION__SETTINGS__CLIENTID', value: botAppId }
         { name: 'CONNECTIONS__SERVICE_CONNECTION__SETTINGS__TENANTID', value: tenantId }
-        { name: 'CONNECTIONS__SERVICE_CONNECTION__SETTINGS__CLIENTSECRET', value: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=bot-client-secret)' }
+        { name: 'CONNECTIONS__SERVICE_CONNECTION__SETTINGS__FEDERATEDCLIENTID', value: botIdentity.properties.clientId }
       ]
     }
   }
@@ -506,7 +586,18 @@ var roles = {
   cognitiveServicesOpenAiUser: '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
   searchIndexDataContributor: '8ebe5a00-799e-43f5-93ac-243d3dce84a7'
   searchServiceContributor: '7ca78c08-252a-4471-8644-bb5ff32d4ba0'
-  keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6'
+  cognitiveServicesUser: 'a97b65f3-24c7-4388-baec-2e87135dc908' // Prompt Shields (contentsafety) calls
+  storageBlobDataContributor: 'ba92f5b4-2d11-453d-a403-e96b0029c9fe' // Agents SDK state
+}
+
+resource webState 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: stateStorage
+  name: guid(stateStorage.id, web.id, roles.storageBlobDataContributor)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.storageBlobDataContributor)
+    principalId: web.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
 }
 
 resource webFoundryUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
@@ -549,11 +640,11 @@ resource webSearchService 'Microsoft.Authorization/roleAssignments@2022-04-01' =
   }
 }
 
-resource webVault 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: vault
-  name: guid(vault.id, web.id, roles.keyVaultSecretsUser)
+resource webShields 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: foundry
+  name: guid(foundry.id, web.id, roles.cognitiveServicesUser)
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsUser)
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.cognitiveServicesUser)
     principalId: web.identity.principalId
     principalType: 'ServicePrincipal'
   }
@@ -565,7 +656,12 @@ output webAppPrincipalId string = web.identity.principalId
 output foundryProjectEndpoint string = 'https://${foundry.properties.customSubDomainName}.services.ai.azure.com/api/projects/${project.name}'
 output sqlServerFqdn string = sqlServer.properties.fullyQualifiedDomainName
 output searchEndpoint string = 'https://${search.name}.search.windows.net'
-output keyVaultName string = vault.name
+output foundryAccountName string = foundry.name
+output chatDeploymentName string = chatDeployment.name
+output fastDeploymentName string = hasFast ? fastDeploymentName : ''
+// For the bot app's federated identity credential (deploy.sh, R-18)
+output botIdentityClientId string = botIdentity.properties.clientId
+output botIdentityPrincipalId string = botIdentity.properties.principalId
 output schedulerPrincipalId string = schedulerIdentity.properties.principalId
 output botEnabled bool = hasBot
 output siteGrantPrincipalId string = hasSiteGrant ? siteGrant!.identity.principalId : ''

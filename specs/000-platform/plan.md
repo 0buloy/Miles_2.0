@@ -6,26 +6,30 @@
 
 One Python service (the **Miles service**) sits between Teams and a **Foundry prompt
 agent**. Teams sends an activity, and the service resolves who is asking and which
-project it is about. It calls the Foundry agent through the Responses API and executes
-the agent's **function tools** itself, with the caller's identity injected. It then
-renders the structured answer as an Adaptive Card. Writes happen only in
-`approvals.apply()`, after an authorised tap.
+project it is about. It screens untrusted content with Prompt Shields, then runs the
+Foundry agent with the **Microsoft Agent Framework**, which executes the agent's
+**function tools** in the service through one gate that injects the caller's identity.
+It then renders the structured answer as an Adaptive Card. Writes happen only in
+`approvals.apply()`, after an authorised tap. The service holds no secret: the bot signs
+in with a federated credential that trusts its managed identity.
 
 ## Technical Context
 
 | Item | Choice |
 |---|---|
 | Language | Python 3.12 |
-| Agent | Microsoft Foundry Agent Service, **prompt agent** (`azure-ai-projects` 2.x, `PromptAgentDefinition` + `FunctionTool`), called with the Responses API (`get_openai_client().responses.create(..., extra_body={"agent_reference": ...})`) |
-| Model | One chat model deployment with function calling and structured output, plus one embedding deployment. Names come from parameters (R-04). |
+| Agent | Microsoft Foundry Agent Service, **prompt agent** (`azure-ai-projects` 2.x, `PromptAgentDefinition` + `FunctionTool`), published by `scripts/publish_agent.py` |
+| Agent loop | **Microsoft Agent Framework** (`agent-framework-foundry`, `FoundryAgent`): calls the published agent over the Responses API, runs the tool loop, retries, emits OpenTelemetry spans. Every tool call passes the `ToolGate` function middleware (R-07). |
+| Model | One chat model deployment with function calling and structured output, an optional cheaper deployment for scheduled job turns, and one embedding deployment. **Chosen by evaluation scores**, not by name (`eval/choose_model.py`, R-04, FR-PLT-019). Names come from parameters. |
+| Guardrails | Foundry guardrail policy `miles-guardrails` on every chat deployment (jailbreak, indirect attack, harm filters; blocking), and Prompt Shields called by the service before the model (`guardrails.py`, R-19, FR-PLT-018) |
 | Teams | Microsoft 365 Agents SDK for Python (`microsoft-agents-hosting-aiohttp`), registered in Azure Bot Service (single-tenant) |
 | Data | Azure SQL Database (`mssql-python`, Entra authentication with managed identity) |
 | Search | Azure AI Search (`azure-search-documents`): indexes `miles-content`, `miles-records`, `miles-lessons`. Content is pushed by a job, so no preview indexers are needed. |
 | Microsoft 365 | Microsoft Graph (`msgraph-sdk`) with the app identity, for Planner, SharePoint (selected sites) and the intake mailbox |
 | Scheduling | Logic App (Consumption): recurrence triggers that call `/api/jobs/*` with its managed identity. It holds no mailbox connection and no logic. |
-| Hosting | Azure App Service (Linux) with a system-assigned managed identity |
-| Secrets / logs | Key Vault (bot credential only); Application Insights + Foundry tracing via OpenTelemetry |
-| Testing | `pytest` for code; Foundry evaluations + `eval/run_eval.py` for agent behaviour |
+| Hosting | Azure App Service (Linux) with a system-assigned managed identity. Long turns finish in the background (`background.py`); the Agents SDK keeps its state in Blob Storage (`state.py`), so restarts and a second instance lose nothing (FR-PLT-021). |
+| Secrets / logs | **No secrets.** The bot app registration trusts the `bot-id` managed identity through a federated identity credential (Teams and Graph, R-18); everything else uses the web app's managed identity. Application Insights + Foundry tracing via OpenTelemetry. |
+| Testing | `pytest` for code; `eval/run_eval.py` for our cases; Foundry's agent evaluators and AI red teaming (`eval/foundry_eval.py`, R-20) in the `eval` workflow |
 
 ### Constraints (not principles: change them here)
 
@@ -35,6 +39,9 @@ renders the structured answer as an Adaptive Card. Writes happen only in
 - One resource group, deployed by `infra/deploy.sh` from `infra/main.parameters.json`.
 - No preview-only feature on the path of a Must demo feature.
 - Python everywhere (service, jobs, evaluations, seeding).
+- No secret stored in Azure or in CI: managed identities, a federated credential for the
+  bot, OIDC federation for GitHub Actions.
+- A model change is a parameter change, and only after `eval/choose_model.py` picks it.
 
 ## Constitution Check
 
@@ -42,12 +49,12 @@ renders the structured answer as an Adaptive Card. Writes happen only in
 |---|---|---|---|
 | I | Planner owns what & when | `task` holds `planner_task_id` + title cache only; status, dates and assignees are read live (`planner.py`) | ✅ |
 | II | PM decides | Only `propose_changes` writes, and only a Proposed row. `approvals.apply()` is reachable from card verbs, never from the model. | ✅ |
-| III | Trust boundary | `identity.py` builds `Caller` from the verified activity. Every tool contract has `x-miles.injected_context`. Untrusted content is wrapped by `content_guard.py`. | ✅ |
+| III | Trust boundary | `identity.py` builds `Caller` from the verified activity. Every tool contract has `x-miles.injected_context`, and every tool call passes `ToolGate`, which fails closed without a caller. Untrusted content is wrapped by `content_guard.py` and screened by Prompt Shields first (`guardrails.py`). | ✅ |
 | IV | Deterministic core | Trace, readiness RAG, permissions, link rules and redaction are SQL or Python; see the flow labels below | ✅ |
 | V | Evidence and gaps | The agent's text format is `contracts/response.schema.json`; `cards.render_answer()` validates it before rendering | ✅ |
 | VI | PM time | Approvals are single-tap cards; proactive messages are limited to approvers and opted-in digests | ✅ |
 | VII | Isolate, minimise, audit | One project per tool call; Graph permissions below; `before_after` required by a CHECK constraint | ✅ |
-| VIII | Measured | `tasks.md` maps every FR to `EV-*` / `CHK-*`; `scripts/check_traceability.py` runs in CI | ✅ |
+| VIII | Measured | `tasks.md` maps every FR to `EV-*` / `CHK-*`; `scripts/check_traceability.py` runs in CI; Foundry's evaluators and red team gate releases; the model is chosen by its scores | ✅ |
 
 ## Architecture
 
@@ -58,10 +65,12 @@ renders the structured answer as an Adaptive Card. Writes happen only in
 ┌──────────────────────── Miles service (App Service, Python) ─────────────────────────┐
 │ app.py          Teams endpoint (/api/messages), card verbs, /api/jobs/*              │
 │ identity.py     Caller from activity → roles from SQL → authorize(caller, project, …)│
-│ agent_runner.py Responses API loop with the Foundry agent; executes function calls   │
+│ guardrails.py   Prompt Shields on the user's message and untrusted content           │
+│ agent_runner.py Agent Framework loop with the Foundry agent; ToolGate runs each call │
 │ tools/*         8 executors (7 read-only + propose_changes)                          │
+│ background.py   answer within 3 s or "Working on it…", then replace it with the result│
 │ approvals.py    approve / reject / expire / stale / apply / revert   ◄── only writer │
-│ planner.py      Graph: read tasks live, create task, write Why note, sync            │
+│ planner.py      Graph: read tasks live, create task, write Why note, sync; PlanGuard │
 │ intake.py       intake mailbox → Evidence → change-impact flow                        │
 │ content_guard   wraps untrusted text; flags instruction-like content                 │
 │ cards.py        response contract → Adaptive Cards                                   │
@@ -79,22 +88,40 @@ renders the structured answer as an Adaptive Card. Writes happen only in
 
 | Step | Label | What happens |
 |---|---|---|
-| 1 | [Code] | Verify the activity (Agents SDK). Build `Caller(user_oid, tenant_id)` from `activity.from_property.aad_object_id`; reject other tenants. |
+| 1 | [Code] | Verify the activity (Agents SDK). From here the turn runs through `background.py`: answered within 3 s or acknowledged and finished later (see *Long turns*). Build `Caller(user_oid, tenant_id)` from `activity.from_property.aad_object_id`; reject other tenants. |
 | 2 | [Code] | Resolve the project: channel → `project.channel_id`; chat → caller's projects; none or ambiguous → `project_picker` card. |
 | 3 | [Code] | Load roles; no role → "I don't have any projects for you" and stop. |
-| 4 | [Code] | Build the model input: the user's text, plus a **context block** (caller display name, role, project, surface) that is *descriptive only*. Untrusted content goes in `<untrusted_content>` blocks. |
-| 5 | [AI] | Foundry agent reasons and calls tools. |
-| 6 | [Code] | For each `function_call`: check the tool's `x-miles.access` against the role, call `authorize()`, run the executor, return the JSON output. |
+| 4 | [Code] | Screen the user's text, and untrusted items without a stored verdict, with Prompt Shields (FR-PLT-018; emails and documents were screened when they arrived). A flagged user message stops here with a coded answer. Build the model input: the user's text, plus a **context block** (caller display name, role, project, surface, flagged sources) that is *descriptive only*. Untrusted content goes in `<untrusted_content>` blocks. |
+| 5 | [AI] | Foundry agent reasons and calls tools (run by the Agent Framework, `FoundryAgent.run`). |
+| 6 | [Code] | For each function call, `ToolGate`: check the tool's `x-miles.access` against the role, call `authorize()`, run the executor, return the JSON output. A call without a caller context fails the run. |
 | 7 | [AI] | The agent returns a `response.schema.json` object. |
 | 8 | [Code] | Validate the object, render the card, and save `last_response_id` in `agent_session`. |
 | 9 | [Person] | If a proposal was made, the PM taps Approve or Reject. |
 | 10 | [Code] | `approvals.apply()`: role, status, expiry, staleness, transaction, Planner calls, `before_after`, card update. |
 
+## Long turns (FR-PLT-021)
+
+Teams waits only a few seconds for the bot's reply, but an impact answer can take 45 s and
+a kickoff apply about a minute. Every agent turn and slow card button therefore runs as a
+task (`background.py`):
+
+1. Done within 3 s: the answer is sent in the turn.
+2. Otherwise Miles posts "Working on it…" (a button gets a working card), returns, and
+   replaces that message with the result when the task ends, through a proactive call.
+3. `agent_turn` records each activity ID once, so a Teams retry never starts a second
+   run, on any instance.
+4. A restart kills running tasks; the `expire` job replaces their message with an apology
+   after 5 minutes and marks them Interrupted.
+
+The Agents SDK's own state is in Blob Storage (managed identity, no keys); Miles's state
+(conversation references, response chains, turns) is in SQL. B1 has no always-on, so the
+first message after an idle period also starts the app: the 3-second rule covers that too.
+
 ## Microsoft Graph and Teams permissions (least privilege)
 
 | Permission | Type | Why | Scope limit |
 |---|---|---|---|
-| `Tasks.ReadWrite.All` | Application | Read plan tasks; create plans (kickoff), buckets and tasks; write the *Why* note | **R-02**, **R-17**: confirm Planner app-only support in the tenant; fallback is delegated via the protected account from the brief |
+| `Tasks.ReadWrite.All` | Application | Read plan tasks; create plans (kickoff), buckets and tasks; write the *Why* note | **Tenant-wide: Graph can't limit it to some plans (R-22).** Every call passes `PlanGuard` (only project plans, FR-PLT-022); denials are security events; IT security signs off (T039). **R-02**, **R-17**: confirm Planner app-only support; fallback is delegated via the protected account from the brief, which limits Miles to plans that account is in |
 | `GroupMember.Read.All` | Application | Check who may start projects (`MILES_PM_GROUP_ID`) | read only |
 | `Group.Create` | Application | Create each project's Microsoft 365 group at kickoff (`002`), with Miles as an owner | Miles can update and delete only the groups it owns (R-17 [VERIFY]); used only by `approvals.apply()` for an approved Kickoff and its rollback |
 | `Team.Create` | Application | Turn the new group into the project's team | kickoff only |
@@ -150,29 +177,34 @@ lessons to `miles-lessons`.
 
 - OpenTelemetry → Application Insights (`azure-monitor-opentelemetry`) and Foundry
   tracing on the same `correlation_id` (= Teams activity ID, or the CR code for jobs).
+  The Agent Framework adds a span for the agent run, each model call and each tool call,
+  with sensitive data (message text) turned off.
 - Logged: tool name, project, caller OID, role, decision, latency, token counts.
   **Not logged:** message bodies, email bodies, document text.
 
 ## Portability (FR-PLT-017)
 
 Everything environment-specific lives in `infra/main.parameters.json` and App Service
-settings. Moving to another **subscription** means running `infra/deploy.sh`, re-granting
-SQL access to the new managed identity, re-granting `Sites.Selected` and the mailbox
-scope, and re-seeding. Moving to another **tenant** also means a new app registration,
+settings. Moving to another **subscription** means running `infra/deploy.sh` (which also
+points the bot's federated credential at the new bot identity), re-granting SQL access to
+the new managed identity, re-granting `Sites.Selected` and the mailbox scope, and
+re-seeding. Moving to another **tenant** also means a new app registration,
 admin consent, Teams app upload, groups and the mail-flow rule. Checklist:
 [quickstart.md](quickstart.md#moving-to-another-subscription-or-tenant).
 
 ## Project structure
 
 ```
-agent/                 instructions.md, agent.yaml (Foundry agent definition)
-src/miles_service/     app.py, config.py, identity.py, agent_runner.py, approvals.py,
-                       planner.py, intake.py, content_guard.py, cards.py, readiness.py,
-                       records.py, redaction.py, tools/
+agent/                 instructions.md, agent.yaml (Foundry agent definition; miles and miles-fast)
+src/miles_service/     app.py, background.py, state.py, config.py, credentials.py, identity.py,
+                       agent_runner.py, guardrails.py, approvals.py, planner.py, intake.py, content_guard.py,
+                       cards.py, readiness.py, records.py, redaction.py, tools/
 db/                    schema.sql, queries/, seed/
-eval/                  datasets/*.jsonl, checks.md, run_eval.py, README.md
+eval/                  datasets/*.jsonl, checks.md, run_eval.py, foundry_eval.py,
+                       choose_model.py, models.example.json, README.md
 appPackage/            Teams manifest
 infra/                 main.bicep, main.parameters.json, deploy.sh
 scripts/               check_traceability.py, publish_agent.py
+.github/workflows/     ci.yml (every push), eval.yml (release gate on a test deployment)
 tests/                 pytest unit tests
 ```

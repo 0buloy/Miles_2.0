@@ -95,7 +95,7 @@ close-out lessons (`007`).
 |---|---|---|
 | Tools in **Azure Functions**, plus a separate bot | One Python **Miles service** (App Service) runs the Teams endpoint, the Foundry agent loop, the tool executors and the approval handler | One fewer runtime to deploy and secure. Because the service executes Foundry *function tools* itself, the caller identity comes from the Teams token, so "the agent is never trusted to say who is asking" is built in rather than a convention. |
 | Foundry IQ knowledge base / built-in Azure AI Search tool | Search is a Miles tool (`search_project_knowledge`) that applies the project filter in code | Built-in tools cannot apply a per-user filter that the model can't change. Foundry IQ stays optional. |
-| A dedicated, licensed **Miles user account** that owns every group and receives group email | The **app identity** with Graph application permissions, plus one **shared intake mailbox** that gets a copy of project email through an Exchange mail-flow rule | No password, MFA or Conditional Access exception to protect, and no licence. Mailbox access is scoped to that one mailbox (RBAC for Applications). The brief's account remains the fallback if this fails the day-1 check (`research.md` R-03). |
+| A dedicated, licensed **Miles user account** that owns every group and receives group email | The **app identity** with Graph application permissions, plus one **shared intake mailbox**: each new project's address is a plus address on it (`miles-intake+unicorn@…`), and older group addresses reach it through an Exchange mail-flow rule | No password, MFA or Conditional Access exception to protect, and no licence. Mailbox access is scoped to that one mailbox (RBAC for Applications). The brief's account remains the fallback if this fails the day-1 check (`research.md` R-03). |
 | Approval described as part of "Miles tools" | **Approval is not a tool.** The model can only call `propose_changes`; a card-submit handler in code checks the role, the expiry and staleness, then applies the change | The model cannot reach the write path at all, even under prompt injection. |
 | About six tools | Exactly 8 tools, listed in `000-platform/contracts/tools/` | Each one is small and read-only, except `propose_changes`. |
 | A Logic App turns project emails into proposed changes | The service reads the intake mailbox itself; the Logic App is only a **scheduler** that calls `/api/jobs/*` (intake poll, Planner sync, ingestion, digest, expiry) | All rules in one place, with one test surface, and the Logic App holds no mailbox connection that would need a user account. |
@@ -147,6 +147,10 @@ close-out lessons (`007`).
 Watched, not adopted yet (R-21): Foundry hosted agents (preview), an MCP server for the
 tools (per-user identity to MCP is uneven), kickoff as a MAF workflow, and Miles in
 Microsoft 365 Copilot chat.
+Also watched (R-23): an Agent 365 **agent user**, giving Miles its own Microsoft 365
+account with a mailbox and Teams presence, so people can Cc "Miles" like a colleague.
+It is the governed form of the brief's Miles account, but depends on a preview and
+licences the hackathon tenant may not have.
 
 ## 6. Teams delivery: why the hybrid path
 

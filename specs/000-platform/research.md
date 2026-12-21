@@ -29,6 +29,8 @@ finding can stop the build.
 | R-21 | Watch | Later: hosted agents, MCP tools, kickoff as a workflow, Microsoft 365 Copilot |
 | R-22 | Decided + sign-off | Planner permission is tenant-wide: guard, monitoring, fallback |
 | R-23 | Watch | Agent 365 agent user: Miles with its own Microsoft 365 account |
+| R-24 | [VERIFY] | Azure and Microsoft 365 in different tenants |
+| R-25 | Open (decide by evaluation) | Vector search: keep Azure AI Search or move it into Azure SQL |
 
 ---
 
@@ -107,6 +109,8 @@ finding can stop the build.
 - Decides how much tenant setup is redone. IT has confirmed account and group setup in
   our tenant. Both paths are scripted; see `quickstart.md` → *Moving to another
   subscription or tenant*.
+- Our Azure subscription and our Microsoft 365 are in **different tenants**; see R-24
+  before choosing.
 
 ### R-07 · Foundry agent API shape (decided)
 - Checked against the `azure-ai-projects` **2.12.1** package:
@@ -392,3 +396,111 @@ finding can stop the build.
   [MC1296867, Agent 365 GA](https://msmessagecenter.com/MC1296867/);
   [Agent 365 licensing](https://o365hq.com/blog/microsoft-agent-365-what-it-does-licensing-and-who-needs-a-license);
   [Entra agent user setup notes](https://github.com/github/awesome-copilot/blob/main/skills/entra-agent-user/SKILL.md).
+
+### R-24 · Azure and Microsoft 365 in different tenants [VERIFY]
+- **Situation** (user, 2026-12-21): the Azure subscription is in one Entra tenant and
+  Microsoft 365 (Teams, Planner, Exchange, SharePoint) is in another.
+- **Why it matters**: the secretless design (R-18) has the bot's app registration trust a
+  managed identity through a federated identity credential. The managed identity lives
+  in the Azure tenant; the app needs its Graph permissions and its Teams users in the
+  Microsoft 365 tenant. What we found (2026-12-21, to confirm):
+  - The Agents SDK documents federated credentials and managed identities as
+    **single-tenant only**; client secrets and certificates also work multi-tenant.
+  - Teams recommends the *Single Tenant* Azure Bot type for every new bot; the
+    *Multi Tenant* type is deprecated. A multi-tenant app registration alone does not
+    make a bot cross-tenant.
+  - An open issue in `microsoft/Agents` describes this exact case (bot and managed
+    identity in tenant A, Teams users in tenant B, federated credentials only) without
+    a resolution.
+- **Options**:
+  1. **One tenant (recommended)**: deploy Miles into a subscription that belongs to the
+     Microsoft 365 tenant (a new one, or move the dev subscription's directory; moving
+     drops its role assignments and managed identities, so do it before the first
+     deploy). R-18 then holds as designed.
+  2. **Cross-tenant, secretless**: the bot app registered in the Microsoft 365 tenant,
+     trusting the managed identity from the Azure tenant. Needs this day-1 check; if
+     federated credentials refuse the other tenant's issuer, it fails.
+  3. **Cross-tenant with a certificate**: R-18's fallback (a certificate held by the web
+     app), multi-tenant app consented in the Microsoft 365 tenant. Works, but reopens
+     FR-PLT-014's "no secrets" in spirit and needs rotation.
+- **Day-1 check** (option 2): in the Microsoft 365 tenant, add a federated credential to
+  the bot app with the Azure tenant's managed identity as subject and issuer
+  `https://login.microsoftonline.com/<azure-tenant>/v2.0`; from the web app, get a Graph
+  token for the Microsoft 365 tenant, and send a Teams message to the bot and get a reply.
+- **Development access from cloud sessions**: one multi-tenant dev app registration
+  (home in the Azure tenant) with a client secret, given Owner on the dev resource group
+  and admin consent with the plan's Graph permissions in the Microsoft 365 tenant
+  (preferably a test tenant). It is separate from the bot's app, used only for
+  development, and its secret is short-lived.
+- **Owner**: Solution architect, with the tenant admins of both tenants.
+- **Sources**: [Configure authentication in your agent](https://learn.microsoft.com/en-us/microsoft-365/agents-sdk/configure-authentication-msal);
+  [Choose an agent registration type](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/choose-agent-registration-type);
+  [microsoft/Agents issue 411](https://github.com/microsoft/Agents/issues/411);
+  [Microsoft Q&A on cross-tenant single-tenant bots](https://learn.microsoft.com/en-us/answers/questions/5882874/clarification-on-multi-tenant-support-for-single-t).
+
+### R-25 · Vector search: keep Azure AI Search or move it into Azure SQL (open; decide by evaluation)
+- **Question** (raised by the CTO, 2026-12-21): should Miles keep its vectors in Azure AI
+  Search, or store them in Azure SQL, which now has a native vector type, and drop the
+  Search service?
+- **Vectors do not replace SQL.** The links, the trace, approvals, the change log and
+  permissions stay relational and deterministic (Constitution IV). Vectors only find
+  text with a similar meaning: the starting point that the PM confirms.
+- **Today**: Azure AI Search (Basic, semantic ranker on the free tier) with three
+  indexes, filled by a job (`ingest.py`), with embeddings from the Foundry embedding
+  deployment (`text-embedding-3-large`):
+  - `miles-content`: chunks of project files and emails → `search_project_knowledge`
+    (project filter added in code, FR-PLT-005).
+  - `miles-records`: requirements and other records → `match_requirements` (hybrid
+    keyword + vector; top 3 plus "new requirement", SC-IMP-02).
+  - `miles-lessons`: approved lessons → `find_lessons` (status filter in code).
+- **What we found** (2026-12-21, to confirm):
+  - Azure SQL Database has a native `VECTOR` type with `VECTOR_DISTANCE`, generally
+    available since June 2025. The approximate DiskANN vector index (`VECTOR_SEARCH`) is
+    reported generally available since September 2026; sources disagree on the date.
+  - Exact search with `VECTOR_DISTANCE` suits small or filtered sets, which is our case:
+    every query is filtered to one project, or to approved lessons.
+  - `VECTOR` holds at most **1,998 dimensions** (float32). `text-embedding-3-large`
+    returns 3,072, so it would be called with `dimensions` set to 1,536 (or a smaller
+    model used). Half precision (up to 3,996) is documented for SQL Server 2025, not
+    confirmed for Azure SQL Database.
+  - Keyword search comes from SQL full-text search; there is no built-in semantic
+    re-ranker.
+
+| | A. Keep Azure AI Search (today) | B. Vectors in Azure SQL |
+|---|---|---|
+| Services to deploy, secure and pay for | SQL + AI Search | SQL only |
+| Where client content is stored | SQL (evidence) and the search indexes | SQL only |
+| Project filter | a filter string on each search call, built in code | the same `WHERE project_id = @project` as every other query, one identity, one place |
+| Keyword + vector | built in, with a semantic re-ranker | combined in our query (full-text rank and vector distance, merged by reciprocal rank fusion) |
+| Ingestion | chunk, embed, push to an index | chunk, embed, insert rows in the same transaction as the evidence row |
+| Cold start | Search is always on | searches also wait if serverless SQL has paused (review item 2, still open) |
+
+- **Leaning**: B. It removes a service and its cost, keeps client content in one store,
+  and keeps the project filter in the same SQL as the rest of the access rules
+  (Constitution III and VII). A's real advantage is ranking quality, which is measured,
+  not assumed.
+- **How to decide**: the same way as the model (FR-PLT-019): run the evaluation cases
+  that depend on search on both backends: `impact` (top-3 match, SC-IMP-02), `kickoff`
+  (lessons found), `access` and `injection` (no cross-project results). Choose B if it
+  meets every threshold; keep A only if B misses one.
+- **Day-1 checks for B**:
+  1. `VECTOR(1536)` and `VECTOR_DISTANCE` work on the serverless tier in our region.
+  2. Full-text search can be created on the content table in Azure SQL Database.
+  3. A project-filtered hybrid query over the seed data returns in under 1 s warm, and
+     the first query after an auto-pause is timed.
+  4. Embeddings with `dimensions = 1536` match as well as 3,072 on the `impact` cases.
+- **If B is chosen**:
+  - `db/schema.sql`: `content_chunk` (project, evidence, chunk number, text, embedding);
+    an embedding column on records and lessons; full-text indexes.
+  - `ingest.py` writes rows instead of pushing to indexes.
+  - The three tools query SQL; their contracts do not change.
+  - `infra/main.bicep` drops the Search service and its role assignments.
+  - `plan.md`, `data-model.md` and `quickstart.md` follow; `azure-search-documents` is
+    removed from `pyproject.toml`.
+- **Owner**: SQL, tools & access lead.
+- **Sources**: [Native vector type GA in Azure SQL](https://devblogs.microsoft.com/azure-sql/announcing-general-availability-of-native-vector-type-functions-in-azure-sql/);
+  [DiskANN vector index GA](https://devblogs.microsoft.com/azure-sql/diskann-vector-index-search-are-now-generally-available-in-azure-sql/);
+  [vector data type](https://learn.microsoft.com/en-us/sql/t-sql/data-types/vector-data-type);
+  [half-precision vectors](https://learn.microsoft.com/en-us/sql/t-sql/data-types/vector-data-type-half-precision-float);
+  [embedding models and dimensions](https://devblogs.microsoft.com/azure-sql/embedding-models-and-dimensions-optimizing-the-performance-resource-usage-ratio);
+  [prepare SQL for vector search](https://learn.microsoft.com/en-us/training/modules/design-implement-intelligent-search-with-sql/04-prepare-sql-vector-search).

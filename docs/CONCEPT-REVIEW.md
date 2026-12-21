@@ -177,3 +177,5 @@ See `specs/000-platform/research.md` for each item, with its owner and fallback.
 3. Teams admin approval for a custom app in the demo tenant.
 4. Real lessons with names removed, or synthetic only.
 5. Pay-as-you-go Azure cost compared with Microsoft 365 Copilot licences (pitch only).
+6. Vector search in Azure AI Search or inside Azure SQL (one fewer service); decided by
+   running the search-dependent evaluation cases on both (`research.md` R-25).

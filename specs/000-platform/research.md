@@ -398,45 +398,89 @@ finding can stop the build.
   [Entra agent user setup notes](https://github.com/github/awesome-copilot/blob/main/skills/entra-agent-user/SKILL.md).
 
 ### R-24 · Azure and Microsoft 365 in different tenants [VERIFY]
-- **Situation** (user, 2026-12-21): the Azure subscription is in one Entra tenant and
-  Microsoft 365 (Teams, Planner, Exchange, SharePoint) is in another.
-- **Why it matters**: the secretless design (R-18) has the bot's app registration trust a
-  managed identity through a federated identity credential. The managed identity lives
-  in the Azure tenant; the app needs its Graph permissions and its Teams users in the
-  Microsoft 365 tenant. What we found (2026-12-21, to confirm):
-  - The Agents SDK documents federated credentials and managed identities as
-    **single-tenant only**; client secrets and certificates also work multi-tenant.
-  - Teams recommends the *Single Tenant* Azure Bot type for every new bot; the
-    *Multi Tenant* type is deprecated. A multi-tenant app registration alone does not
-    make a bot cross-tenant.
-  - An open issue in `microsoft/Agents` describes this exact case (bot and managed
-    identity in tenant A, Teams users in tenant B, federated credentials only) without
-    a resolution.
+- **Situation** (user, 2026-12-21): the Azure subscription and Microsoft 365 (Teams,
+  Planner, Exchange, SharePoint) will most likely be in **different Entra tenants**; the
+  final call is due 2026-12-22. Miles is a hackathon MVP, so the aim is the simplest
+  setup that is proven to work.
+- **Miles 1.0 already ran this way** (sources on branch `claude/sharp-galileo-w791b5`,
+  `docs/setup.md`, `infra/main.bicep`): a single-tenant app registration in the
+  **Microsoft 365** tenant was the bot and the Graph identity; the Azure Bot
+  (`SingleTenant`, `msaAppTenantId` = the Microsoft 365 tenant) pointed at it; its
+  **client secret** sat in Key Vault in the Azure tenant. It worked because of that
+  secret.
+- **What works without a secret across tenants** (2026-12-21, to confirm): Microsoft
+  Graph. The app is registered as **multi-tenant in the Azure tenant**, next to the
+  managed identity, with a federated credential that trusts that identity (generally
+  available). An admin of the Microsoft 365 tenant consents to it there, and Miles asks
+  the Microsoft 365 tenant for its Graph tokens. The identity and the app must share a
+  home tenant; the earlier draft of this item had the app in the Microsoft 365 tenant,
+  which does not work.
+- **What is unproven**: the Teams bot with that app. The Agents SDK documents federated
+  credentials and managed identities as single-tenant only, and an open
+  `microsoft/Agents` issue (411) describes this exact case without a fix. Teams
+  recommends the *Single Tenant* Azure Bot type for every new bot; *Multi Tenant* is
+  deprecated.
+- **What two tenants cost, whichever option**:
+  1. **The Azure tenant's admins control Microsoft 365 data.** Whoever is Owner there
+     can add a credential to the app or use its identity, and the app holds the
+     tenant-wide Planner permission (R-22). IT security signs off an app controlled from
+     another tenant (T039); many tenants block or review such apps by default.
+  2. **Two admin teams.** Azure admins own the app, identities and resources; a
+     Microsoft 365 admin consents again whenever a Graph permission is added.
+  3. **Audit logs live in the Microsoft 365 tenant.** R-22's Graph activity logs are
+     that tenant's logs; sending them to the Azure tenant's Log Analytics probably needs
+     a subscription in the Microsoft 365 tenant or Azure Lighthouse [VERIFY].
+  4. **The site-grant workflow** (full control of sites) has the same split: its
+     identity is in Azure, the sites are in Microsoft 365.
+  5. **People**: developers need guest accounts in one tenant; an Agent 365 agent user
+     (R-23) would belong to the Microsoft 365 tenant.
+- **One tenant setting is not enough.** `infra/main.bicep` has a single `tenantId`
+  (default: the subscription's tenant) used for both sides. With two tenants:
+
+| Use | Must be | Today |
+|---|---|---|
+| SQL Entra admin group (`administrators.tenantId`) | Azure tenant | `tenantId` |
+| Site-grant Logic App: accepted token issuer | Azure tenant (the Miles service's identity) | `tenantId` |
+| Federated credential issuer (`deploy.sh`) | Azure tenant (the managed identity) | `tenantId` |
+| Teams caller check (`MILES_TENANT_ID`, `caller_from_activity`) | Microsoft 365 tenant | `tenantId` |
+| Graph token authority (`credentials.app_credential`) | Microsoft 365 tenant | `tenantId` |
+| Agents SDK `TENANTID`, Azure Bot `msaAppTenantId` | the app's home tenant: Azure (option 2) or Microsoft 365 (option 3) | `tenantId` |
+
+  The fix is a second parameter, `m365TenantId` (default: the subscription's tenant, so
+  one-tenant deployments do not change), used on the Microsoft 365 rows.
 - **Options**:
-  1. **One tenant (recommended)**: deploy Miles into a subscription that belongs to the
-     Microsoft 365 tenant (a new one, or move the dev subscription's directory; moving
-     drops its role assignments and managed identities, so do it before the first
-     deploy). R-18 then holds as designed.
-  2. **Cross-tenant, secretless**: the bot app registered in the Microsoft 365 tenant,
-     trusting the managed identity from the Azure tenant. Needs this day-1 check; if
-     federated credentials refuse the other tenant's issuer, it fails.
-  3. **Cross-tenant with a certificate**: R-18's fallback (a certificate held by the web
-     app), multi-tenant app consented in the Microsoft 365 tenant. Works, but reopens
-     FR-PLT-014's "no secrets" in spirit and needs rotation.
-- **Day-1 check** (option 2): in the Microsoft 365 tenant, add a federated credential to
-  the bot app with the Azure tenant's managed identity as subject and issuer
-  `https://login.microsoftonline.com/<azure-tenant>/v2.0`; from the web app, get a Graph
-  token for the Microsoft 365 tenant, and send a Teams message to the bot and get a reply.
+  1. **One tenant**: a subscription in the Microsoft 365 tenant (new, or move the dev
+     subscription before the first deploy; a move drops role assignments and managed
+     identities). R-18 holds as designed, and none of the costs above apply.
+  2. **Two tenants, secretless**: multi-tenant app in the Azure tenant with the
+     federated credential, consented in the Microsoft 365 tenant. Graph is expected to
+     work; the bot is the open question.
+  3. **Two tenants, the Miles 1.0 way**: app registration in the Microsoft 365 tenant,
+     signed in with a client secret in Key Vault (or a certificate). Proven by Miles 1.0;
+     brings back Key Vault, a secret that expires (at most 2 years) and must be renewed,
+     and an accepted exception to FR-PLT-014 for the MVP.
+- **MVP plan if two tenants** (easiest path that is known to work):
+  1. Add `m365TenantId` as above (needed by options 2 and 3).
+  2. Day 1, time-boxed to 2 hours, try option 2: (a) register the app multi-tenant in
+     the Azure tenant with the federated credential; (b) admin consent in the
+     Microsoft 365 tenant; (c) from the web app, list a plan's tasks with a Graph token
+     from the Microsoft 365 tenant; (d) upload the Teams app in the Microsoft 365 tenant,
+     message the bot and get a reply.
+  3. If (c) or (d) fails, switch to option 3 with a client secret, as Miles 1.0 did:
+     set its expiry after the demo, name who renews it, and keep Owner on the Azure
+     resource group to the named delivery leads.
 - **Development access from cloud sessions**: one multi-tenant dev app registration
-  (home in the Azure tenant) with a client secret, given Owner on the dev resource group
-  and admin consent with the plan's Graph permissions in the Microsoft 365 tenant
-  (preferably a test tenant). It is separate from the bot's app, used only for
-  development, and its secret is short-lived.
+  (home in the Azure tenant) with a short-lived client secret, Owner on the dev resource
+  group, and admin consent with the plan's Graph permissions in the Microsoft 365 tenant
+  (preferably a test tenant). It is separate from the bot's app and used only for
+  development.
 - **Owner**: Solution architect, with the tenant admins of both tenants.
 - **Sources**: [Configure authentication in your agent](https://learn.microsoft.com/en-us/microsoft-365/agents-sdk/configure-authentication-msal);
   [Choose an agent registration type](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/choose-agent-registration-type);
   [microsoft/Agents issue 411](https://github.com/microsoft/Agents/issues/411);
-  [Microsoft Q&A on cross-tenant single-tenant bots](https://learn.microsoft.com/en-us/answers/questions/5882874/clarification-on-multi-tenant-support-for-single-t).
+  [Microsoft Q&A on cross-tenant single-tenant bots](https://learn.microsoft.com/en-us/answers/questions/5882874/clarification-on-multi-tenant-support-for-single-t);
+  [Managed identities as federated credentials, GA](https://devblogs.microsoft.com/identity/access-cloud-resources-across-tenants-without-secrets-ga/);
+  [Managed identity as a federated credential, guide](https://github.com/Azure-Samples/managed-identity/blob/main/ms-identity-aspnet-mi-as-fic/guide-and-snippets.md).
 
 ### R-25 · Vector search: keep Azure AI Search or move it into Azure SQL (open; decide by evaluation)
 - **Question** (raised by the CTO, 2026-12-21): should Miles keep its vectors in Azure AI

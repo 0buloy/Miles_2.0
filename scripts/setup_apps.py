@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -57,11 +58,20 @@ class SetupError(RuntimeError):
     pass
 
 
+class AzNotFound(SetupError):
+    pass
+
+
 Runner = Callable[[Sequence[str]], tuple[int, str, str]]  # az arguments -> (exit code, stdout, stderr)
 
 
 def run_az(args: Sequence[str]) -> tuple[int, str, str]:
-    done = subprocess.run(["az", *args], capture_output=True, text=True)
+    # On Windows the Azure CLI is az.cmd, which subprocess finds only by its full path.
+    az = shutil.which("az")
+    if az is None:
+        raise AzNotFound("The Azure CLI (az) was not found. Install it (quickstart §0), open a new "
+                         "terminal, and sign in with: az login --tenant <Azure tenant ID>")
+    done = subprocess.run([az, *args], capture_output=True, text=True)
     return done.returncode, done.stdout, done.stderr
 
 
@@ -314,8 +324,9 @@ def main(argv: Sequence[str] | None = None, az: Az | None = None) -> int:
             cmd_finish(az, args.params, args.bot_identity, args.site_grant_identity, args.web_host)
     except SetupError as error:
         print(f"ERROR: {error}", file=sys.stderr)
-        print("If you may not create app registrations in the Azure tenant, ask an admin to run this "
-              "script, or to give you the Application Developer role.", file=sys.stderr)
+        if not isinstance(error, AzNotFound):
+            print("If you may not create app registrations in the Azure tenant, ask an admin to run this "
+                  "script, or to give you the Application Developer role.", file=sys.stderr)
         return 1
     return 0
 

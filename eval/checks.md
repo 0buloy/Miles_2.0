@@ -42,7 +42,10 @@ tenant are the Azure tenant and Graph tokens come from the Microsoft 365 tenant.
 deploy: neither app registration has a password or certificate (`az ad app credential
 list` is empty; `deploy.sh` warns), each federated credential trusts its managed identity,
 Teams messages and a Graph call work, and SQL, Search and Foundry use the web app's
-managed identity.
+managed identity. The deploy itself runs in Git Bash on Windows as on Linux and macOS
+(`tests/test_deploy_script.py`: values reach `az` without Windows' `\r`, the code is zipped
+without `zip`, `.sh` files keep LF, `az.cmd` is found), and the web app's identity gets its
+SQL roles from `db_apply.py --grant` (`tests/test_db_apply.py`).
 
 ### CHK-06
 **deploy** · Graph permissions on the app registration equal the table in

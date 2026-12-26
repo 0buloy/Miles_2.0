@@ -14,11 +14,18 @@ admin of the Microsoft 365 tenant; everything else is done from the Azure tenant
 
 - In the Azure tenant: Owner (or Contributor + User Access Administrator) on one resource
   group, permission to create app registrations (the default for users, or the
-  *Application Developer* role), and the Azure CLI (`az`), Bicep and Python 3.12.
+  *Application Developer* role), and the Azure CLI (`az`), Bicep (`az bicep install`) and
+  Python 3.12 or later.
 - In the Microsoft 365 tenant: a Global Administrator or Privileged Role Administrator
   for one consent click per app, an Exchange admin for the intake mailbox, and a Teams
   admin for the app upload.
 - Answers to R-04 (region, models) in `research.md`.
+- The scripts' packages, once, from the repository folder: `python -m venv .venv`, activate
+  it (`source .venv/bin/activate`; in Git Bash `source .venv/Scripts/activate`), then
+  `pip install -e .`.
+
+On Windows, run the commands in **Git Bash** (it comes with Git for Windows). If `az` isn't
+found right after you install it, open a new terminal.
 
 ## 1. Fill in the parameters
 
@@ -26,7 +33,8 @@ Copy `infra/main.parameters.example.json` to `infra/main.parameters.json` and fi
 subscription, region, name prefix, **`m365TenantId`** (the Microsoft 365 tenant's ID),
 chat and embedding model names, and the intake mailbox address. Leave `botAppId` and
 `siteGrantAppId` empty: the deploy creates both apps and fills them in. The SQL admin
-group (`sqlAdminGroupObjectId`) is a group in the **Azure** tenant; the PM group
+group (`sqlAdminGroupObjectId`) is a group in the **Azure** tenant; add yourself to it, for
+§4. The PM group
 (`pmGroupId`, §3.4) is a group in the **Microsoft 365** tenant. **Nothing
 environment-specific goes anywhere else** (FR-PLT-017).
 
@@ -62,7 +70,8 @@ One run does all of this, and running it again is safe:
    the site grant work without a secret (R-18); it warns if an app has a secret.
 4. **The code**, to both web apps.
 5. **What to do next**, printed at the end: two consent links and the Exchange commands
-   for §3.1 and §3.2, with Miles's app ID and your mailbox filled in.
+   for §3.1 and §3.2, with Miles's app ID and your mailbox filled in, then the database
+   and agent commands for §4 and §5 with your server, web app and project filled in.
 
 ## 3. Microsoft 365 setup (Microsoft 365)
 
@@ -124,19 +133,34 @@ dev app registration with a client secret in a local `.env` only. Register it in
 
 ## 4. Database and data
 
+Signed in to the Azure tenant (`az login`) as a member of the SQL admin group; the deploy
+prints these lines with your values filled in:
+
 ```bash
-python scripts/db_apply.py db/schema.sql          # creates tables, view, indexes
-python scripts/seed.py db/seed/                   # Phoenix, Unicorn, roles, lessons, links
+export MILES_SQL_SERVER=<sqlServerFqdn> MILES_SQL_DATABASE=miles MILES_RESOURCE_GROUP=<resource group>
 ```
 
-Grant the web app's managed identity `db_datareader` + `db_datawriter`, plus `EXECUTE` if
-the queries are moved into stored procedures.
+```bash
+python scripts/db_apply.py db/schema.sql          # creates tables, view, indexes
+python scripts/db_apply.py --grant <webAppName>   # the web app's identity: db_datareader + db_datawriter
+python scripts/seed.py db/seed/                   # Phoenix, Unicorn, roles, lessons, links (T023)
+```
+
+At first the database's firewall lets in only Azure. If it refuses your computer,
+`db_apply.py` prints the `az sql server firewall-rule create` command for your computer's
+address: run it, wait a few minutes, and run the script again. When you're done, remove the
+rule (`az sql server firewall-rule delete … --name deploy-computer`, also printed). Grant
+`EXECUTE` too if the queries move into stored procedures.
 
 ## 5. Publish the agent to Foundry
 
 ```bash
+export FOUNDRY_PROJECT_ENDPOINT=<foundryProjectEndpoint> FOUNDRY_CHAT_DEPLOYMENT=<chatDeploymentName>
+```
+
+```bash
 python scripts/publish_agent.py          # agent/agent.yaml + agent/instructions.md + contracts/tools/*.json
-python scripts/publish_agent.py --fast   # only if fastModelName is set: miles-fast for job turns
+FOUNDRY_FAST_DEPLOYMENT=<fastDeploymentName> python scripts/publish_agent.py --fast   # only if fastModelName is set
 ```
 
 Each run creates a new **agent version**. Put the printed version in `agentVersion` and

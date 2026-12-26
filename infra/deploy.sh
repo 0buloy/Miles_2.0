@@ -9,7 +9,9 @@
 # Exchange, SharePoint and the users are in `m365TenantId`, which may be the same tenant or
 # another one (R-24). One run does everything here; the Microsoft 365 admins then follow
 # the next steps it prints: two consent links and the intake mailbox's Exchange commands
-# (quickstart §3).
+# (quickstart §3). It ends with the database and agent commands, values filled in (§4, §5).
+#
+# Runs in bash on Linux and macOS, and in Git Bash on Windows.
 #
 # SKIP_APP_SETUP=1 uses botAppId and siteGrantAppId from the parameters file as they are
 # (for when someone else manages the app registrations).
@@ -19,15 +21,18 @@ PARAMS="${1:?usage: deploy.sh <parameters.json> [--infra]}"
 MODE="${2:-}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-meta() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['metadata'][sys.argv[2]])" "$PARAMS" "$1"; }
-param() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['parameters'].get(sys.argv[2], {}).get('value', ''))" "$PARAMS" "$1"; }
+# On Windows, Python and az end each line they print with \r\n, and Git Bash keeps the \r:
+# strip it, or the subscription ID and every other value carry it into the next command.
+nocr() { tr -d '\r'; }
+meta() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['metadata'][sys.argv[2]])" "$PARAMS" "$1" | nocr; }
+param() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['parameters'].get(sys.argv[2], {}).get('value', ''))" "$PARAMS" "$1" | nocr; }
 
 SUBSCRIPTION="$(meta subscriptionId)"
 RG="$(meta resourceGroup)"
 LOCATION="$(param location)"
 
 az account set --subscription "$SUBSCRIPTION"
-AZURE_TENANT="$(az account show --query tenantId --output tsv)"
+AZURE_TENANT="$(az account show --query tenantId --output tsv | nocr)"
 M365_TENANT="$(param m365TenantId)"
 M365_TENANT="${M365_TENANT:-$AZURE_TENANT}"
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
@@ -40,8 +45,9 @@ fi
 
 if [ "${SKIP_APP_SETUP:-0}" != "1" ]; then
   echo "App registrations (in the Azure tenant) ..."
-  # Creates "<prefix>-miles" and "<prefix>-miles-site-grant" if their IDs are empty and writes
-  # the IDs into $PARAMS; sets the sign-in audience, api:// URI and Graph permission list.
+  # Creates "Miles" and "Miles site grant" ("Miles <prefix>" and "Miles <prefix> site grant"
+  # for another namePrefix) if their IDs are empty and writes the IDs into $PARAMS; sets the
+  # sign-in audience, api:// URI and Graph permission list.
   python3 "$ROOT/scripts/setup_apps.py" apps "$PARAMS"
 fi
 
@@ -55,14 +61,14 @@ OUT="$(az deployment group create \
   --parameters "@$PARAMS" \
   --query properties.outputs --output json)"
 
-out() { python3 -c "import json,sys; print(json.loads(sys.argv[1])[sys.argv[2]]['value'])" "$OUT" "$1"; }
+out() { python3 -c "import json,sys; print(json.loads(sys.argv[1])[sys.argv[2]]['value'])" "$OUT" "$1" | nocr; }
 WEB_APP="$(out webAppName)"
 SITE_GRANT_APP="$(out siteGrantWebAppName)"
 echo "Web app:           $(out webAppHostName)"
 echo "Foundry project:   $(out foundryProjectEndpoint)"
-echo "SQL server:        $(out sqlServerFqdn)"
+echo "SQL server:        $(out sqlServerFqdn)   (database: $(out sqlDatabaseName))"
 echo "Search:            $(out searchEndpoint)"
-echo "Web app identity:  $(out webAppPrincipalId)   <- grant SQL roles (quickstart §4)"
+echo "Web app identity:  $WEB_APP ($(out webAppPrincipalId))   <- SQL roles in quickstart §4"
 echo "Scheduler identity: $(out schedulerPrincipalId)"
 echo "Bot identity:      $(out botIdentityClientId)   <- the bot app trusts it; no client secret (R-18)"
 echo "Site-grant app:    ${SITE_GRANT_APP:-(not yet: needs botAppId and siteGrantAppId)}"
@@ -86,20 +92,41 @@ fi
 echo "Deploying service code ..."
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
+mkdir "$STAGE/app"
 ( cd "$ROOT" && git ls-files -z src agent specs/000-platform/contracts pyproject.toml \
-    | xargs -0 -I{} cp --parents {} "$STAGE" )
+    | xargs -0 -I{} cp --parents {} "$STAGE/app" )
 # App Service's Oryx build installs from requirements.txt; derive it from pyproject.toml.
-python3 - "$ROOT/pyproject.toml" > "$STAGE/requirements.txt" <<'PY'
+python3 - "$ROOT/pyproject.toml" "$STAGE/app/requirements.txt" <<'PY'
 import sys, tomllib
-for dep in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
-    print(dep)
+deps = tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]
+with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as f:
+    f.write("\n".join(deps) + "\n")
 PY
-( cd "$STAGE" && zip -qr "$STAGE/app.zip" . -x app.zip )
+# Zipped by Python, not zip: Git Bash on Windows has no zip.
+( cd "$STAGE/app" && python3 -m zipfile -c ../app.zip . )
 # One package, two apps: the Miles service, and the site-grant service with its own identity.
 az webapp deploy --resource-group "$RG" --name "$WEB_APP" --src-path "$STAGE/app.zip" --type zip --output none
 if [ -n "$SITE_GRANT_APP" ]; then
   az webapp deploy --resource-group "$RG" --name "$SITE_GRANT_APP" --src-path "$STAGE/app.zip" --type zip --output none
 fi
-echo "Done. Next: the Microsoft 365 admins follow the NEXT steps printed above (quickstart §3),"
-echo "      then python scripts/db_apply.py db/schema.sql, scripts/seed.py, scripts/publish_agent.py"
-echo "      (and scripts/publish_agent.py --fast if fastModelName is set)."
+
+SQL_SERVER="$(out sqlServerName)"
+FAST="$(out fastDeploymentName)"
+cat <<EOF
+Done. Next:
+  1. The Microsoft 365 admins follow the NEXT steps printed above (quickstart §3).
+  2. The database (quickstart §4), signed in to the Azure tenant as a member of the SQL
+     admin group:
+       export MILES_SQL_SERVER=$(out sqlServerFqdn) MILES_SQL_DATABASE=$(out sqlDatabaseName) MILES_RESOURCE_GROUP=$RG
+       python scripts/db_apply.py db/schema.sql
+       python scripts/db_apply.py --grant $WEB_APP
+     If the database's firewall refuses this computer, db_apply.py prints the command that
+     lets it in. When you're done, close it again:
+       az sql server firewall-rule delete --resource-group $RG --server $SQL_SERVER --name deploy-computer
+  3. The agent (quickstart §5):
+       export FOUNDRY_PROJECT_ENDPOINT=$(out foundryProjectEndpoint) FOUNDRY_CHAT_DEPLOYMENT=$(out chatDeploymentName)
+       python scripts/publish_agent.py
+EOF
+if [ -n "$FAST" ]; then
+  echo "       FOUNDRY_FAST_DEPLOYMENT=$FAST python scripts/publish_agent.py --fast"
+fi

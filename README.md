@@ -60,11 +60,13 @@ Teams ──► Miles service (Python, App Service) ──► Foundry agent "mil
             ├─► Azure AI Search (project content, records, lessons)
             └─► Microsoft Graph (Planner, intake mailbox, channel messages, project sites)
 Scheduler Logic Apps ──► POST /api/jobs/{intake-poll | planner-sync | ingest | digest | expire}
-Site-grant Logic App  ◄── the service, once per new project team (grants Miles that team's site)
+Site-grant service    ◄── the service, once per new project team (grants Miles that team's site)
 ```
 
 No secrets anywhere: the bot signs in with a federated credential that trusts its managed
-identity, and CI signs in to Azure with OIDC. The model is whichever candidate passes the
+identity, and CI signs in to Azure with OIDC. Azure and Microsoft 365 are in separate
+tenants: Miles's apps live in the Azure tenant next to those identities and are consented
+in the Microsoft 365 tenant, still with no secret (`research.md` R-24). The model is whichever candidate passes the
 evaluation at the lowest cost, not a fixed name; Foundry's agent evaluators and red team
 run next to our own cases before a release.
 
@@ -130,8 +132,10 @@ pytest
 ## Deploy
 
 Follow [specs/000-platform/quickstart.md](specs/000-platform/quickstart.md): parameters →
-`infra/deploy.sh` → tenant setup → database and seed → publish the agent → smoke test →
-evaluate. Moving to another subscription or tenant is at the end of the same file.
+`infra/deploy.sh` (one run; it also creates Miles's app registrations) → Microsoft 365
+setup (two consent links and the intake mailbox) → database and seed → publish the agent →
+smoke test → evaluate. Moving to another subscription or tenant is at the end of the same
+file.
 
 ## Status
 

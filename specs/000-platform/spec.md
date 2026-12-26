@@ -160,7 +160,8 @@ a model name. A model is used only after it passes the same evaluation as the cu
 
 - **FR-PLT-001**: The service MUST take the caller's identity from the verified Teams
   activity (Entra object ID and tenant ID) and MUST NOT take it from message text,
-  content or model output.
+  content or model output. It MUST ignore every activity from a tenant other than the
+  Microsoft 365 tenant it is set up for.
 - **FR-PLT-002**: Roles MUST come from `ProjectRole` (PM, DeputyPM, Member) only; there
   are no organisation-wide roles. A caller with no role gets no project data. Guests and agent admins have no
   approval rights unless they hold a project role.
@@ -199,12 +200,13 @@ a model name. A model is used only after it passes the same evaluation as the cu
 - **FR-PLT-014**: No client secret, password or key MAY be stored in Azure. Services MUST
   use managed identities. The bot's app registration MUST have no client secret: it
   authenticates, for Teams and for Graph, with a federated identity credential that trusts
-  the web app's bot managed identity (R-18). A secret is allowed only in a developer's local
+  the web app's bot managed identity (R-18); the site-grant service's app registration
+  likewise trusts its own managed identity. A secret is allowed only in a developer's local
   `.env`, and the service MUST refuse one when it runs in App Service. The app identity
   MUST hold only the Graph permissions listed in `plan.md`.
 - **FR-PLT-015**: Email intake MUST read only the shared intake mailbox, and the job
-  endpoints that trigger it MUST authenticate their caller (the Logic App's managed
-  identity). Each project's address is the intake mailbox with a plus address
+  endpoints that trigger it MUST authenticate their caller (the scheduler Logic App's
+  managed identity, with a token from the Azure tenant). Each project's address is the intake mailbox with a plus address
   (`miles-intake+unicorn@…`, set at kickoff). Intake maps the recipient address to a
   project, stores the email as Evidence,
   and starts the change-impact flow (`001`). Mail to an unknown address is moved aside and
@@ -213,7 +215,8 @@ a model name. A model is used only after it passes the same evaluation as the cu
   who opted into a digest. Conversation references are stored when the app is installed.
 - **FR-PLT-017**: No subscription, tenant, resource or app ID may be hard-coded. All of
   them come from `infra/main.parameters.json` and app settings, so Miles can be redeployed
-  into another subscription or tenant with the deploy script alone.
+  into another subscription or tenant with the deploy script alone. Azure and Microsoft 365
+  MAY be separate tenants (R-24).
 - **FR-PLT-018**: Before the model runs, the service MUST screen the user's message and
   every untrusted item (email, chat message, document, lesson) with Foundry's Prompt
   Shields (R-19). A flagged user message MUST stop the turn before the model runs. A

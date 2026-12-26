@@ -10,7 +10,7 @@ Every project gets its own team. Miles creates the team's Microsoft 365 group it
 the groups it owns, and turns the group into a team. The plan belongs to that group, so it
 is visible only to the project's people, and deleting the team removes everything Miles
 created. The new team's files site needs a grant before Miles can write to it: the
-site-grant workflow does that (FR-KO-020). Points marked [VERIFY] are day-1 checks (R-17).
+site-grant service does that (FR-KO-020). Points marked [VERIFY] are day-1 checks (R-17).
 """
 
 from __future__ import annotations
@@ -108,10 +108,13 @@ class WorkspaceClient:
     # ---------- Files (finish stage) ----------
 
     async def request_site_grant(self, team_id: str, channel_id: str | None = None) -> None:
-        """Ask the site-grant workflow to give Miles write on the new team's site (and on a
-        private channel's own site). It takes only these IDs, checks Miles owns the team and
-        that it is less than 2 days old, finds the sites itself and grants only Miles
-        (infra/main.bicep, FR-KO-020). Miles never holds Sites.FullControl.All."""
+        """Ask the site-grant service to give Miles write on the new team's site (and on a
+        private channel's own site): POST settings.site_grant_url with a token for
+        settings.site_grant_audience from the site-grant caller identity. It takes only these
+        IDs, checks Miles owns the team and that it is less than 2 days old, finds the sites
+        itself and grants only Miles (site_grant.py, FR-KO-020). 409, 502 or 503 means try
+        again later (planner-sync retries for 24 hours; a 502 says the site-grant app's consent
+        is missing). Miles never holds Sites.FullControl.All."""
         raise NotImplementedError("T213: request the site grant")
 
     async def channel_files_folder(self, team_id: str, channel_id: str) -> tuple[str, str] | None:

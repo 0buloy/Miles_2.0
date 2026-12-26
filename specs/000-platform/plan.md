@@ -22,13 +22,14 @@ in with a federated credential that trusts its managed identity.
 | Agent loop | **Microsoft Agent Framework** (`agent-framework-foundry`, `FoundryAgent`): calls the published agent over the Responses API, runs the tool loop, retries, emits OpenTelemetry spans. Every tool call passes the `ToolGate` function middleware (R-07). |
 | Model | One chat model deployment with function calling and structured output, an optional cheaper deployment for scheduled job turns, and one embedding deployment. **Chosen by evaluation scores**, not by name (`eval/choose_model.py`, R-04, FR-PLT-019). Names come from parameters. |
 | Guardrails | Foundry guardrail policy `miles-guardrails` on every chat deployment (jailbreak, indirect attack, harm filters; blocking), and Prompt Shields called by the service before the model (`guardrails.py`, R-19, FR-PLT-018) |
-| Teams | Microsoft 365 Agents SDK for Python (`microsoft-agents-hosting-aiohttp`), registered in Azure Bot Service (single-tenant) |
+| Teams | Microsoft 365 Agents SDK for Python (`microsoft-agents-hosting-aiohttp`), registered in Azure Bot Service (bot type *Single Tenant*; its app is multi-tenant when Azure and Microsoft 365 are separate tenants, R-24) |
 | Data | Azure SQL Database (`mssql-python`, Entra authentication with managed identity) |
 | Search | Azure AI Search (`azure-search-documents`): indexes `miles-content`, `miles-records`, `miles-lessons`. Content is pushed by a job, so no preview indexers are needed. |
 | Microsoft 365 | Microsoft Graph (`msgraph-sdk`) with the app identity, for Planner, SharePoint (selected sites) and the intake mailbox |
-| Scheduling | Logic App (Consumption): recurrence triggers that call `/api/jobs/*` with its managed identity. It holds no mailbox connection and no logic. |
+| Scheduling | Logic App (Consumption): recurrence triggers that call `/api/jobs/*` with its managed identity, whose token the service checks (`service_auth.py`). It holds no mailbox connection and no logic. |
+| Tenants | Azure (resources, managed identities, Miles's two app registrations) and Microsoft 365 (Teams, Planner, Exchange, SharePoint, people) are **separate tenants**; `m365TenantId` names the second. The apps are multi-tenant and consented there; nothing needs a secret (R-24). |
 | Hosting | Azure App Service (Linux) with a system-assigned managed identity. Long turns finish in the background (`background.py`); the Agents SDK keeps its state in Blob Storage (`state.py`), so restarts and a second instance lose nothing (FR-PLT-021). |
-| Secrets / logs | **No secrets.** The bot app registration trusts the `bot-id` managed identity through a federated identity credential (Teams and Graph, R-18); everything else uses the web app's managed identity. Application Insights + Foundry tracing via OpenTelemetry. |
+| Secrets / logs | **No secrets.** The bot app registration trusts the `bot-id` managed identity through a federated identity credential (Teams and Graph, R-18), and the site-grant service's app trusts its own; `scripts/setup_apps.py` sets both up. Everything else uses the web app's managed identity. Application Insights + Foundry tracing via OpenTelemetry. |
 | Testing | `pytest` for code; `eval/run_eval.py` for our cases; Foundry's agent evaluators and AI red teaming (`eval/foundry_eval.py`, R-20) in the `eval` workflow |
 
 ### Constraints (not principles: change them here)
@@ -119,6 +120,10 @@ first message after an idle period also starts the app: the 3-second rule covers
 
 ## Microsoft Graph and Teams permissions (least privilege)
 
+`scripts/setup_apps.py` puts exactly the Application rows below on the two app
+registrations, from `infra/graph-permissions.json` (a test keeps the two in step); the
+Microsoft 365 admin consents to them with the links `deploy.sh` prints (quickstart §3).
+
 | Permission | Type | Why | Scope limit |
 |---|---|---|---|
 | `Tasks.ReadWrite.All` | Application | Read plan tasks; create plans (kickoff), buckets and tasks; write the *Why* note | **Tenant-wide: Graph can't limit it to some plans (R-22).** Every call passes `PlanGuard` (only project plans, FR-PLT-022); denials are security events; IT security signs off (T039). **R-02**, **R-17**: confirm Planner app-only support; fallback is delegated via the protected account from the brief, which limits Miles to plans that account is in |
@@ -130,11 +135,11 @@ first message after an idle period also starts the app: the 3-second rule covers
 | `TeamsAppInstallation.ReadWriteForTeam.All` | Application | Install Miles in each new project team, with its RSC permission consented (and, if turned on, make it available in a private channel; R-17 [VERIFY]) | kickoff only; Miles's own app only |
 | `ChannelMember.ReadWrite.All` | Application | Only if private channels are turned on: add the form's people to a private project channel | kickoff only; people come only from the PM's form |
 | `Channel.ReadBasic.All` | Application | Find a channel's files folder for the finish stage | read only |
-| `Sites.Selected` | Application | Read project files for ingestion; create the project folders and file the documents | `write` granted on each **project team's site** (and a private channel's site) by the site-grant workflow, one new team at a time |
-| `Sites.FullControl.All`, `Group.Read.All`, `Channel.ReadBasic.All` | Application, **site-grant workflow identity only** (not Miles) | Grant Miles `write` on a new project team's site | only teams Miles owns, with the project alias prefix, less than 2 days old; grants only the Miles app (002 plan, FR-KO-020, CHK-25) |
-| `Mail.ReadWrite` | Application | Read the intake mailbox; move processed mail | Exchange **RBAC for Applications** scoped to the intake mailbox only (R-03) |
+| `Sites.Selected` | Application | Read project files for ingestion; create the project folders and file the documents | `write` granted on each **project team's site** (and a private channel's site) by the site-grant service, one new team at a time |
+| `Sites.FullControl.All`, `Group.Read.All`, `Channel.ReadBasic.All`, `Application.Read.All` | Application, on the **site-grant service's own app registration only** (not Miles) | Grant Miles `write` on a new project team's site. `Application.Read.All` (read only) lists the groups the Miles app owns: Graph v1.0 does not list apps among a group's owners | only teams Miles owns, with the project alias prefix, less than 2 days old; grants only the Miles app (002 plan, FR-KO-020, CHK-25) |
+| Intake mailbox: Exchange role *Application Mail.ReadWrite* | Exchange **RBAC for Applications**, not an Entra consent | Read the intake mailbox; move processed mail | a management scope that holds the intake mailbox only (quickstart §3.2, R-03). **Don't** consent Graph `Mail.ReadWrite` in Entra: that grant is tenant-wide, and Exchange adds it to the scoped role, so Miles could read every mailbox |
 | `ChannelMessage.Read.Group` | Teams RSC (manifest) | Decision capture reads channel messages | only project teams, where Miles is installed at kickoff |
-| Bot Service | – | Send messages and cards | single-tenant bot |
+| Bot Service | – | Send messages and cards | bot type *Single Tenant*; its app lives in the Azure tenant and is multi-tenant, so Teams in the Microsoft 365 tenant can use it (R-24) |
 
 Agent admins (builders) get Azure RBAC on the resource group and Foundry project only.
 They hold no project role, so they cannot approve anything (FR-PLT-002).
@@ -186,10 +191,12 @@ lessons to `miles-lessons`.
 
 Everything environment-specific lives in `infra/main.parameters.json` and App Service
 settings. Moving to another **subscription** means running `infra/deploy.sh` (which also
-points the bot's federated credential at the new bot identity), re-granting SQL access to
-the new managed identity, re-granting `Sites.Selected` and the mailbox scope, and
-re-seeding. Moving to another **tenant** also means a new app registration,
-admin consent, Teams app upload, groups and the mail-flow rule. Checklist:
+points both apps' federated credentials at the new managed identities), re-granting SQL
+access to the new web app identity, and re-seeding; consent, site grants and the mailbox
+scope stay, because the apps stay. Moving the **Azure tenant** also means new app
+registrations (the deploy creates them), consent, the mailbox scope and a Teams app upload
+in the Microsoft 365 tenant. Moving the **Microsoft 365 tenant** means all of quickstart
+§3 there, plus groups and the mail-flow rule. Checklist:
 [quickstart.md](quickstart.md#moving-to-another-subscription-or-tenant).
 
 ## Project structure
@@ -198,13 +205,15 @@ admin consent, Teams app upload, groups and the mail-flow rule. Checklist:
 agent/                 instructions.md, agent.yaml (Foundry agent definition; miles and miles-fast)
 src/miles_service/     app.py, background.py, state.py, config.py, credentials.py, identity.py,
                        agent_runner.py, guardrails.py, approvals.py, planner.py, intake.py, content_guard.py,
-                       cards.py, readiness.py, records.py, redaction.py, tools/
+                       cards.py, readiness.py, records.py, redaction.py, tools/,
+                       service_auth.py (job and site-grant callers), site_grant.py (its own web app),
+                       setup_pages.py (the page after admin consent)
 db/                    schema.sql, queries/, seed/
 eval/                  datasets/*.jsonl, checks.md, run_eval.py, foundry_eval.py,
                        choose_model.py, models.example.json, README.md
 appPackage/            Teams manifest
-infra/                 main.bicep, main.parameters.json, deploy.sh
-scripts/               check_traceability.py, publish_agent.py
+infra/                 main.bicep, main.parameters.json, deploy.sh, graph-permissions.json
+scripts/               check_traceability.py, publish_agent.py, setup_apps.py (app registrations)
 .github/workflows/     ci.yml (every push), eval.yml (release gate on a test deployment)
 tests/                 pytest unit tests
 ```

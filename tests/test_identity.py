@@ -6,7 +6,8 @@ import pytest
 
 from conftest import TENANT, make_caller
 from miles_service.identity import (
-    AccessDenied, Action, Role, approval_action_for, authorize, caller_from_activity, is_allowed, system_caller,
+    AccessDenied, Action, Role, approval_action_for, authorize, caller_from_activity, from_tenant, is_allowed,
+    system_caller,
 )
 
 
@@ -31,6 +32,14 @@ def test_caller_comes_from_activity_not_text():
 def test_missing_identity_or_other_tenant_is_rejected(oid, tenant):
     with pytest.raises(AccessDenied):
         caller_from_activity(activity(oid=oid, tenant=tenant), TENANT, lookup)
+
+
+def test_only_the_microsoft_365_tenant_gets_a_turn():
+    """The app is multi-tenant across the two tenants (R-24); app.py drops other tenants' turns."""
+    assert from_tenant(activity(tenant=TENANT.upper()), TENANT)
+    for tenant in ("22222222-2222-2222-2222-222222222222", None, ""):
+        assert not from_tenant(activity(tenant=tenant), TENANT)
+    assert not from_tenant(activity(), "")  # no tenant configured: nobody
 
 
 PM = make_caller({"phoenix": Role.PM})

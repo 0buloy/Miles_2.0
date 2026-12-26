@@ -3,8 +3,22 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
+
+from .service_auth import CallerPolicy
 
 JOBS = ("intake-poll", "planner-sync", "ingest", "digest", "expire")
+
+
+def caller_policy(settings: Any) -> CallerPolicy:
+    """Only the scheduler's managed identity may run a job (CHK-10). Its token comes from
+    the Azure tenant, where the identity lives, even when Teams and Planner are in another
+    tenant (R-24); its audience is the bot app (`api://<bot app id>`)."""
+    return CallerPolicy.for_app(
+        settings.azure_tenant_id or settings.m365_tenant_id,
+        settings.job_audience or settings.bot_app_id,
+        [settings.job_caller_object_id],
+    )
 
 
 def digest_due(local_now: datetime, last_sent: datetime | None, weekday: int = 0, hour: int = 8) -> bool:

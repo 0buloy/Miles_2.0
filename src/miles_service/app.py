@@ -6,6 +6,7 @@ the Agents SDK `Connections__...` settings for the bot's app registration).
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from typing import Any
@@ -16,7 +17,7 @@ from microsoft_agents.authentication.msal import MsalConnectionManager
 from microsoft_agents.hosting.aiohttp import CloudAdapter, jwt_authorization_decorator, start_agent_process
 from microsoft_agents.hosting.core import AgentApplication, ApplicationOptions, TurnContext, TurnState
 
-from . import approvals, jobs, telemetry
+from . import approvals, identity, jobs, service_auth, setup_pages, telemetry
 from .background import BackgroundReplies, SqlTurnLog
 from .config import Settings
 from .state import make_storage
@@ -33,8 +34,21 @@ AGENT_APP = AgentApplication[TurnState](
 )
 # Agent turns answer inline when fast, else "Working on it…" and finish in the background (FR-PLT-021).
 REPLIES = BackgroundReplies(ADAPTER, SETTINGS.bot_app_id, SqlTurnLog())
+# Signing keys of the Azure tenant, for the scheduler's job calls (fetched on first use, cached).
+JOB_KEYS = service_auth.jwks_resolver(SETTINGS.azure_tenant_id or SETTINGS.m365_tenant_id)
 
 CAPTURE_REQUEST = re.compile(r"\bcapture\b.*\bdecisions?\b", re.I)
+
+
+@AGENT_APP.before_turn
+async def only_the_microsoft_365_tenant(context: TurnContext, state: TurnState) -> bool:
+    """Miles's app is multi-tenant when Azure is another tenant (R-24), so anyone could upload
+    it to their own Teams. Every activity from another tenant (message, card tap, install)
+    stops here, before any handler runs, and is logged as a security event (CHK-01)."""
+    if identity.from_tenant(context.activity, SETTINGS.m365_tenant_id):
+        return True
+    logging.getLogger("miles.app").warning("foreign_tenant_refused", extra={"security_event": True})
+    return False
 
 
 @AGENT_APP.conversation_update("membersAdded")
@@ -47,7 +61,7 @@ async def on_installed(context: TurnContext, state: TurnState) -> None:
 async def on_message(context: TurnContext, state: TurnState) -> None:
     """000 plan steps 1–8.
 
-    1. caller = identity.caller_from_activity(context.activity, SETTINGS.tenant_id, roles_from_sql)
+    1. caller = identity.caller_from_activity(context.activity, SETTINGS.m365_tenant_id, roles_from_sql)
     2. Channels and group chats: ignore unless Miles is @mentioned (FR-PLT-011).
        Personal chat: files the PM sends (supportsFiles) are staged in kickoff_document for
        that PM only, to be named on the kickoff form (002, FR-KO-021, T218).
@@ -108,12 +122,16 @@ async def messages(request: web.Request) -> web.StreamResponse:
 
 
 async def run_job(request: web.Request) -> web.Response:
-    """Called by the Logic App with its managed identity. Verify the token's `oid` equals
-    SETTINGS.job_caller_object_id before running anything (CHK-10)."""
+    """Called by a scheduler Logic App with its managed identity. Nothing runs unless the
+    token is from the Azure tenant, for the bot app, from that identity (CHK-10, R-24)."""
     name = request.match_info["name"]
     if name not in jobs.JOBS:
         raise web.HTTPNotFound()
-    raise NotImplementedError("T016: verify the Logic App token, then jobs.run_job(name)")
+    try:
+        await service_auth.authorize(request.headers, jobs.caller_policy(SETTINGS), JOB_KEYS)
+    except service_auth.ServiceAuthError as refused:
+        return web.json_response({"error": refused.reason}, status=refused.status)
+    return web.json_response(await jobs.run_job(name))
 
 
 def create_app() -> web.Application:
@@ -121,6 +139,7 @@ def create_app() -> web.Application:
     app = web.Application()
     app.router.add_post("/api/messages", messages)
     app.router.add_post("/api/jobs/{name}", run_job)
+    app.router.add_get(setup_pages.PATH, setup_pages.consented)  # after the admin-consent links
     app["agent_configuration"] = CONNECTIONS.get_default_connection_configuration()
     app["agent_app"] = AGENT_APP
     app["adapter"] = ADAPTER

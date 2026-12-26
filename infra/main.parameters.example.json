@@ -5,7 +5,8 @@
     "subscriptionId": "00000000-0000-0000-0000-000000000000",
     "resourceGroup": "rg-miles-demo",
     "_note": "Copy to main.parameters.json (git-ignored). subscriptionId and resourceGroup are read by deploy.sh; everything under parameters goes to main.bicep. This is the only file to change when moving subscription or tenant (FR-PLT-017).",
-    "_models": "Pick chatModelName (and optionally fastModelName) with eval/choose_model.py from the candidates in eval/models.example.json: the cheapest model that passes every threshold wins (R-04)."
+    "_models": "Pick chatModelName (and optionally fastModelName) with eval/choose_model.py from the candidates in eval/models.example.json: the cheapest model that passes every threshold wins (R-04).",
+    "_tenants": "Two tenants are supported (R-24): subscriptionId belongs to the Azure tenant you sign in to with az login; m365TenantId is the Microsoft 365 tenant (Teams, Planner, Exchange, SharePoint, users). Use the same ID for one tenant. Leave botAppId and siteGrantAppId empty: deploy.sh (scripts/setup_apps.py) creates both app registrations in the Azure tenant and fills them in. sqlAdminGroupObjectId is a group in the Azure tenant; pmGroupId is a group in the Microsoft 365 tenant."
   },
   "parameters": {
     "location": {
@@ -14,7 +15,7 @@
     "namePrefix": {
       "value": "miles"
     },
-    "tenantId": {
+    "m365TenantId": {
       "value": "00000000-0000-0000-0000-000000000000"
     },
     "chatModelName": {
@@ -66,6 +67,9 @@
       "value": "00000000-0000-0000-0000-000000000000"
     },
     "botAppId": {
+      "value": ""
+    },
+    "siteGrantAppId": {
       "value": ""
     },
     "appServiceSku": {

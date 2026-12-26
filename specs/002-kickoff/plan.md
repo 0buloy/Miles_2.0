@@ -34,7 +34,7 @@ the tenant turns it on (`MILES_ALLOW_PRIVATE_CHANNELS`). This replaces the earli
 | IV | Steps labelled | Form, names, dates, steps and rollback are code; only the draft is AI (below) | ✅ |
 | V | Sources and gaps | Every requirement and risk cites a passage; unclear lines go to "Check before approving" | ✅ |
 | VI | 3 or fewer PM steps | 3: send the documents and ask, form, approve | ✅ |
-| VII | Audit; least privilege | The proposal stores the form and workspace plan; `before_after` lists every created resource; Graph permissions are listed in `000-platform/plan.md`; Miles can delete only the teams it owns, and never gets access to every site: the site-grant workflow grants one new team site at a time (FR-KO-020, CHK-25) | ✅ |
+| VII | Audit; least privilege | The proposal stores the form and workspace plan; `before_after` lists every created resource; Graph permissions are listed in `000-platform/plan.md`; Miles can delete only the teams it owns, and never gets access to every site: the site-grant service grants one new team site at a time (FR-KO-020, CHK-25) | ✅ |
 | VIII | Traced | See `tasks.md` | ✅ |
 
 ## Flow
@@ -83,32 +83,49 @@ projects with open `kickoff_finish` steps; never undoes the kickoff):
 
 | # | Step | Graph | When it cannot run yet |
 |---|---|---|---|
-| F1 | Site access | Call the site-grant workflow with the team ID (and the channel ID for a private channel) | 409 while Teams sets up the site → retry |
+| F1 | Site access | Call the site-grant service with the team ID (and the channel ID for a private channel) | 409 while Teams sets up the site, 503 if Graph is busy → retry |
 | F2 | Folders | `GET /teams/{id}/channels/{id}/filesFolder`, then `POST /drives/{id}/items/{folder}/children` for each standard folder | 404 → retry |
 | F3 | Documents | Upload the staged proposal and BOM into *01 Proposal*; then delete the staged copies | Retry; staged copies are deleted only after the upload succeeds |
-| – | Done | Tell the PM "Files are ready" in the channel (or personal chat) | After 24 hours: stop, tell the PM what is left and that the admin can grant the site by hand (quickstart §3.7) |
+| – | Done | Tell the PM "Files are ready" in the channel (or personal chat) | After 24 hours: stop, tell the PM what is left and that the admin can grant the site by hand (quickstart §3.1) |
 
 Graph calls are idempotent per proposal: each created resource ID is saved in the
 proposal's progress record as soon as it exists, so a retried apply or finish skips what
 is already there.
 
-## Site-grant workflow
+## Site-grant service
 
 Miles has `Sites.Selected`, which gives it no access to a site until someone grants it.
 Each new team has its own site, so Miles needs one grant per project. Giving Miles
 `Sites.FullControl.All` would let it reach every site in the tenant, so a separate, small
-workflow does the grant instead (`infra/main.bicep`, `site-grant`):
+service does the grant instead (`src/miles_service/site_grant.py`, `infra/main.bicep`):
 
-- A Logic App with its own managed identity, the only identity that holds
-  `Sites.FullControl.All` (with `Group.Read.All` and `Channel.ReadBasic.All`; granted once
-  by the admin, quickstart §3.7).
-- Its HTTP trigger accepts only Entra tokens issued to the Miles service's caller identity.
-- Its input is a team ID (and a channel ID for a private channel). It grants only if the
-  Miles app is an **owner** of the team's group, the alias starts with the project prefix
-  (`proj-`), and the group is **less than 2 days old**. It finds the sites itself and
-  grants `write` to the **Miles app** only (`POST /sites/{id}/permissions`). It cannot be
-  asked to grant another app, an older team, or a team Miles did not create.
-- Every call is logged in the Logic App run history (CHK-25).
+- Its own web app on the same App Service plan, running the same code package, with its
+  own managed identity. Its app registration (*Miles site grant*: no secret, it trusts
+  that identity) is the only identity that holds `Sites.FullControl.All` (with
+  `Group.Read.All`, `Channel.ReadBasic.All` and the read-only `Application.Read.All`),
+  consented once in the Microsoft 365
+  tenant (quickstart §3.1). Miles's web app never holds that identity.
+- It accepts only Entra tokens that the Azure tenant issued to the Miles service's caller
+  identity for its own audience (`api://<site-grant app id>`; `service_auth.py`).
+- Its input is a team ID (and a channel ID). It grants only if the Miles app is an
+  **owner** of the team's group, the alias starts with the project
+  prefix (`proj-`), and the group is **less than 2 days old**. It finds the sites itself
+  (the team's site; a private or shared channel's own site) and makes sure the **Miles
+  app** has `write` there (`POST /sites/{id}/permissions`, skipped if already granted, so
+  a retry is harmless). It cannot be asked to grant another app, an older team, or a
+  team Miles did not create.
+- Ownership is read from Miles's side (`GET /servicePrincipals(appId=…)/ownedObjects`,
+  hence `Application.Read.All`): Microsoft documents that Graph v1.0 does not list apps
+  among a group's owners, so asking the group would refuse every team.
+- Answers: 200 granted; 400 not an ID; 401/403 caller refused; 403 not a new Miles team;
+  409 the site is not ready; 503 Graph is busy; 502 the site-grant app has no access in the
+  Microsoft 365 tenant (its consent is missing or out of date). `planner-sync` retries 409,
+  502 and 503 for up to 24 hours.
+  Every decision is logged to Application Insights as a security event (CHK-25).
+- Why not a Logic App (the first design): with Azure and Microsoft 365 in different
+  tenants, a Logic App's managed identity only gets tokens from its own (Azure) tenant,
+  and Logic Apps has no documented way to trade it for a token from the other tenant
+  (community reports say it can't), so it would need a secret (R-24).
 
 ## Planner layout
 
@@ -146,7 +163,7 @@ workflow does the grant instead (`infra/main.bicep`, `site-grant`):
 | Miles in a private channel (post, @Miles) | Added at step 4 | Posts go to the PM's personal chat; members ask Miles in personal chat |
 | Planner tab in a private channel | Planner tab | Website tab that opens the plan |
 | Reading channel history for decision capture (`004`) | RSC on the team | Capture from the @mentioned thread only (R-09) |
-| Private channel site | Site-grant workflow with the channel ID | Admin grants it by hand; Miles tells the PM after 24 hours |
+| Private channel site | Site-grant service with the channel ID | Admin grants it by hand; Miles tells the PM after 24 hours |
 
 ## Prompt notes (in `agent/instructions.md`)
 

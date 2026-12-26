@@ -41,7 +41,7 @@ in R-17):
 1. A new team gets **its own files site**, which Teams sets up in the background, and
    Miles has no access to it by default. So the folders and documents are a **finish
    stage**: done after the project is Active, retried until ready, never undoing the
-   kickoff. A small **site-grant workflow** gives Miles access to that one new site;
+   kickoff. A small **site-grant service** gives Miles access to that one new site;
    Miles never holds access to every site.
 2. Miles needs permission to create teams. It creates them with an app permission that
    lets it manage and delete only the teams it created.
@@ -128,13 +128,13 @@ milestone dates if needed) and tap "Approve and create".
 - **The new team's files site is slow to appear, or the site grant fails**: the project
   stays Active and the file steps are retried by `planner-sync`. After 24 hours Miles
   stops and tells the PM which steps are left and that the admin can grant the site by
-  hand (quickstart §3.7); the documents stay staged until then (EV-KO-13).
+  hand (quickstart §3.1); the documents stay staged until then (EV-KO-13).
 - **Organisation policies on new teams** (naming policy, who may create groups, expiry):
   checked on day 1 (R-17). A naming policy may change the final name; Miles shows the
   name the team actually got.
 - **Private channel chosen** (only where `MILES_ALLOW_PRIVATE_CHANNELS` is on): the
   channel has the PM and deputy as owners and the form's members; people added to the
-  team later do not see it. It has its own files site, which the site-grant workflow
+  team later do not see it. It has its own files site, which the site-grant service
   also grants. If the tenant does not let Miles into private channels, the welcome post,
   alerts and digests go to the PM's personal chat, and the review card says so
   beforehand (EV-KO-14). If there is no Planner tab in private channels, the tab is a
@@ -225,7 +225,7 @@ milestone dates if needed) and tap "Approve and create".
   say so on the review card before Approve. The kickoff MUST NOT fail for these reasons.
 - **FR-KO-020**: Miles MUST NOT hold access to every SharePoint site, and MUST be able to
   delete only the teams it created. Access to a new team's site (and a private channel's
-  site) MUST come from the site-grant workflow, which accepts calls only from the Miles
+  site) MUST come from the site-grant service, which accepts calls only from the Miles
   service identity and grants write to Miles only on teams that Miles owns, whose alias
   has the project prefix, and that are less than 2 days old.
 - **FR-KO-021**: The proposal and BOM MUST come from files the PM sent Miles in personal

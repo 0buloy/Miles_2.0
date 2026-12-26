@@ -53,7 +53,9 @@ class AlertSettings:
 
 @dataclass(frozen=True)
 class Settings:
-    tenant_id: str
+    # Two tenants (R-24): Microsoft 365 (Teams, Planner, Exchange, SharePoint, the users) and
+    # Azure (resources, managed identities, Miles's app registrations). They may be the same.
+    m365_tenant_id: str                  # Teams caller check, Graph token authority
     foundry_project_endpoint: str
     agent_name: str
     sql_server: str
@@ -61,12 +63,14 @@ class Settings:
     search_endpoint: str
     intake_mailbox: str
     job_caller_object_id: str            # the scheduler Logic Apps' managed identity
+    azure_tenant_id: str = ""           # Azure tenant: issuer of the scheduler's managed-identity token
     job_audience: str = ""              # audience of the scheduler's token (api://<bot app id>)
     pm_group_id: str = ""               # Entra group whose members may start projects (002)
     allow_private_channels: bool = False   # offer a private project channel on the kickoff form (002, R-17)
     project_channel_name: str = "Delivery"  # the channel Miles creates in each project's team
     team_alias_prefix: str = "proj-"       # each project team's mail alias is <prefix><project id>
-    site_grant_url: str = ""            # site-grant workflow for private channel sites (002, FR-KO-020)
+    site_grant_url: str = ""            # site-grant service: Miles write on each new project team's site (002, FR-KO-020)
+    site_grant_audience: str = ""       # its token audience (api://<site-grant app id>)
     site_grant_caller_client_id: str = ""  # managed identity the service uses to call it
     appinsights_connection_string: str | None = None
     agent_version: str = ""             # pin a published version; empty = latest (R-07)
@@ -86,8 +90,11 @@ class Settings:
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "Settings":
         env = dict(os.environ if env is None else env)
+        m365_tenant_id = _req(env, "MILES_M365_TENANT_ID")
         return cls(
-            tenant_id=_req(env, "MILES_TENANT_ID"),
+            m365_tenant_id=m365_tenant_id,
+            # One-tenant deployments may leave it empty: then Azure is the Microsoft 365 tenant.
+            azure_tenant_id=env.get("MILES_AZURE_TENANT_ID", "").strip() or m365_tenant_id,
             foundry_project_endpoint=_req(env, "FOUNDRY_PROJECT_ENDPOINT"),
             agent_name=env.get("FOUNDRY_AGENT_NAME", "miles"),
             sql_server=_req(env, "MILES_SQL_SERVER"),
@@ -101,6 +108,7 @@ class Settings:
             project_channel_name=env.get("MILES_PROJECT_CHANNEL_NAME", "Delivery"),
             team_alias_prefix=env.get("MILES_TEAM_ALIAS_PREFIX", "proj-"),
             site_grant_url=env.get("MILES_SITE_GRANT_URL", ""),
+            site_grant_audience=env.get("MILES_SITE_GRANT_AUDIENCE", ""),
             site_grant_caller_client_id=env.get("MILES_SITE_GRANT_CALLER_CLIENT_ID", ""),
             appinsights_connection_string=env.get("APPLICATIONINSIGHTS_CONNECTION_STRING") or None,
             agent_version=env.get("FOUNDRY_AGENT_VERSION", ""),

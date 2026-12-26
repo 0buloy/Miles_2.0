@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 # Deploy Miles into ONE resource group and push the service code (FR-PLT-014, FR-PLT-017).
 #
-#   ./infra/deploy.sh infra/main.parameters.json            # infra + code
-#   ./infra/deploy.sh infra/main.parameters.json --infra    # infra only
+#   ./infra/deploy.sh infra/main.parameters.json            # app registrations + infra + code
+#   ./infra/deploy.sh infra/main.parameters.json --infra    # app registrations + infra only
 #
-# Run it twice on a new environment: first with botAppId "", then again after the app
-# registration exists (quickstart §3.1) to add the bot, its Teams channel and the scheduler.
+# Sign in first with `az login --tenant <Azure tenant ID>`. The subscription, the managed
+# identities and Miles's two app registrations all live in the Azure tenant. Teams, Planner,
+# Exchange, SharePoint and the users are in `m365TenantId`, which may be the same tenant or
+# another one (R-24). One run does everything here; the Microsoft 365 admins then follow
+# the next steps it prints: two consent links and the intake mailbox's Exchange commands
+# (quickstart §3).
+#
+# SKIP_APP_SETUP=1 uses botAppId and siteGrantAppId from the parameters file as they are
+# (for when someone else manages the app registrations).
 set -euo pipefail
 
 PARAMS="${1:?usage: deploy.sh <parameters.json> [--infra]}"
@@ -13,13 +20,31 @@ MODE="${2:-}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 meta() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['metadata'][sys.argv[2]])" "$PARAMS" "$1"; }
-param() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['parameters'][sys.argv[2]]['value'])" "$PARAMS" "$1"; }
+param() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['parameters'].get(sys.argv[2], {}).get('value', ''))" "$PARAMS" "$1"; }
 
 SUBSCRIPTION="$(meta subscriptionId)"
 RG="$(meta resourceGroup)"
 LOCATION="$(param location)"
 
 az account set --subscription "$SUBSCRIPTION"
+AZURE_TENANT="$(az account show --query tenantId --output tsv)"
+M365_TENANT="$(param m365TenantId)"
+M365_TENANT="${M365_TENANT:-$AZURE_TENANT}"
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+if [ "$(lower "$M365_TENANT")" = "$(lower "$AZURE_TENANT")" ]; then
+  echo "One tenant: $AZURE_TENANT"
+else
+  echo "Azure tenant:          $AZURE_TENANT   (subscription, identities, app registrations)"
+  echo "Microsoft 365 tenant:  $M365_TENANT   (Teams, Planner, Exchange, SharePoint, users)"
+fi
+
+if [ "${SKIP_APP_SETUP:-0}" != "1" ]; then
+  echo "App registrations (in the Azure tenant) ..."
+  # Creates "<prefix>-miles" and "<prefix>-miles-site-grant" if their IDs are empty and writes
+  # the IDs into $PARAMS; sets the sign-in audience, api:// URI and Graph permission list.
+  python3 "$ROOT/scripts/setup_apps.py" apps "$PARAMS"
+fi
+
 az group create --name "$RG" --location "$LOCATION" --output none
 
 echo "Deploying infrastructure to $RG ..."
@@ -32,6 +57,7 @@ OUT="$(az deployment group create \
 
 out() { python3 -c "import json,sys; print(json.loads(sys.argv[1])[sys.argv[2]]['value'])" "$OUT" "$1"; }
 WEB_APP="$(out webAppName)"
+SITE_GRANT_APP="$(out siteGrantWebAppName)"
 echo "Web app:           $(out webAppHostName)"
 echo "Foundry project:   $(out foundryProjectEndpoint)"
 echo "SQL server:        $(out sqlServerFqdn)"
@@ -39,42 +65,25 @@ echo "Search:            $(out searchEndpoint)"
 echo "Web app identity:  $(out webAppPrincipalId)   <- grant SQL roles (quickstart §4)"
 echo "Scheduler identity: $(out schedulerPrincipalId)"
 echo "Bot identity:      $(out botIdentityClientId)   <- the bot app trusts it; no client secret (R-18)"
-BOT_APP_ID="$(param botAppId)"
-if [ -z "$BOT_APP_ID" ]; then
-  echo "NOTE: botAppId is empty. Create the app registration (quickstart §3.1) with NO client"
-  echo "      secret, set botAppId and run this script again."
+echo "Site-grant app:    ${SITE_GRANT_APP:-(not yet: needs botAppId and siteGrantAppId)}"
+
+if [ -n "$(param botAppId)" ]; then
+  # Each app registration trusts its managed identity (issuer: the Azure tenant), so Teams,
+  # Graph and the site grant need no secret (FR-PLT-014, R-18, R-24). Idempotent; repoints
+  # the credentials after a move to a new resource group. Warns if an app has a secret.
+  # Also prints the two admin-consent links and the Exchange commands for the intake mailbox.
+  python3 "$ROOT/scripts/setup_apps.py" finish "$PARAMS" \
+    --bot-identity "$(out botIdentityPrincipalId)" \
+    --site-grant-identity "$(out siteGrantIdentityPrincipalId)" \
+    --web-host "$(out webAppHostName)"
 else
-  # Federated identity credential: the bot app registration trusts the bot managed identity,
-  # so the Agents SDK and Graph calls need no secret (FR-PLT-014, R-18). Idempotent.
-  TENANT="$(param tenantId)"
-  FIC_NAME="miles-bot-identity"
-  SUBJECT="$(out botIdentityPrincipalId)"
-  FIC_JSON="$(python3 - "$TENANT" "$SUBJECT" "$FIC_NAME" <<'PY'
-import json, sys
-tenant, subject, name = sys.argv[1:]
-print(json.dumps({"name": name, "issuer": f"https://login.microsoftonline.com/{tenant}/v2.0",
-                  "subject": subject, "audiences": ["api://AzureADTokenExchange"],
-                  "description": "Miles web app bot identity (no client secret)"}))
-PY
-)"
-  CURRENT="$(az ad app federated-credential list --id "$BOT_APP_ID" --query "[?name=='$FIC_NAME'].subject" -o tsv)"
-  if [ -z "$CURRENT" ]; then
-    az ad app federated-credential create --id "$BOT_APP_ID" --parameters "$FIC_JSON" --output none
-    echo "Federated credential '$FIC_NAME' added to the bot app."
-  elif [ "$CURRENT" != "$SUBJECT" ]; then
-    # A new resource group or subscription means a new bot identity: point the credential at it.
-    az ad app federated-credential update --id "$BOT_APP_ID" --federated-credential-id "$FIC_NAME" \
-      --parameters "$FIC_JSON" --output none
-    echo "Federated credential '$FIC_NAME' now trusts the new bot identity."
-  fi
-  if [ -n "$(az ad app credential list --id "$BOT_APP_ID" --query '[].keyId' -o tsv)" ]; then
-    echo "WARNING: the bot app registration still has a client secret or certificate. Remove it (CHK-05)."
-  fi
+  echo "NOTE: botAppId is empty, so the bot, its Teams channel, the scheduler and the site-grant"
+  echo "      service were not deployed. Run without SKIP_APP_SETUP, or set the app IDs."
 fi
 
 [ "$MODE" = "--infra" ] && exit 0
 
-echo "Deploying service code to $WEB_APP ..."
+echo "Deploying service code ..."
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 ( cd "$ROOT" && git ls-files -z src agent specs/000-platform/contracts pyproject.toml \
@@ -86,6 +95,11 @@ for dep in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
     print(dep)
 PY
 ( cd "$STAGE" && zip -qr "$STAGE/app.zip" . -x app.zip )
+# One package, two apps: the Miles service, and the site-grant service with its own identity.
 az webapp deploy --resource-group "$RG" --name "$WEB_APP" --src-path "$STAGE/app.zip" --type zip --output none
-echo "Done. Next: python scripts/db_apply.py db/schema.sql, scripts/seed.py, scripts/publish_agent.py"
+if [ -n "$SITE_GRANT_APP" ]; then
+  az webapp deploy --resource-group "$RG" --name "$SITE_GRANT_APP" --src-path "$STAGE/app.zip" --type zip --output none
+fi
+echo "Done. Next: the Microsoft 365 admins follow the NEXT steps printed above (quickstart §3),"
+echo "      then python scripts/db_apply.py db/schema.sql, scripts/seed.py, scripts/publish_agent.py"
 echo "      (and scripts/publish_agent.py --fast if fastModelName is set)."

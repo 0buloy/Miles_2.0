@@ -1,6 +1,8 @@
 // Miles: every Azure resource in ONE resource group (000-platform plan, FR-PLT-014, FR-PLT-017).
 // Deploy with infra/deploy.sh. Nothing environment-specific is written anywhere else.
 // Tenant-side steps (Graph consent, mailbox, Teams app) are in specs/000-platform/quickstart.md §3.
+// Two tenants (R-24): everything here lives in the Azure tenant (the subscription's). Teams,
+// Planner, Exchange, SharePoint and the users are in m365TenantId, which may be the same tenant.
 
 targetScope = 'resourceGroup'
 
@@ -12,8 +14,8 @@ param location string = resourceGroup().location
 @maxLength(12)
 param namePrefix string
 
-@description('Entra tenant that holds the Teams/M365 data (R-06).')
-param tenantId string = subscription().tenantId
+@description('Entra tenant of Microsoft 365: Teams, Planner, Exchange, SharePoint and the users (R-06, R-24). Default: the same tenant as this subscription.')
+param m365TenantId string = subscription().tenantId
 
 @description('Chat model for the main agent: the candidate that passed the evaluation at the lowest cost (eval/choose_model.py, R-04).')
 param chatModelName string
@@ -43,12 +45,12 @@ param embeddingCapacity int = 50
 @description('Shared intake mailbox, e.g. miles-intake@contoso.com (R-03).')
 param intakeMailbox string
 
-@description('Entra group that administers Azure SQL (Entra-only auth).')
+@description('Entra group that administers Azure SQL (Entra-only auth). A group in the Azure tenant.')
 param sqlAdminGroupName string
 param sqlAdminGroupObjectId string
 
 
-@description('Object ID of the Entra group whose members may start new projects (quickstart §3.5).')
+@description('Object ID of the Entra group whose members may start new projects (quickstart §3.4). A group in the Microsoft 365 tenant.')
 param pmGroupId string = ''
 
 @description('Offer a private project channel on the kickoff form (002). Leave false until the private-channel checks in R-17 pass in your tenant.')
@@ -57,11 +59,14 @@ param allowPrivateChannels bool = false
 @description('Name of the channel Miles creates in each project team (002).')
 param projectChannelName string = 'Delivery'
 
-@description('Prefix of each project team\'s mail alias: <prefix><project id>, e.g. proj-unicorn. The site-grant workflow only grants sites of teams with this prefix.')
+@description('Prefix of each project team\'s mail alias: <prefix><project id>, e.g. proj-unicorn. The site-grant service only grants sites of teams with this prefix.')
 param teamAliasPrefix string = 'proj-'
 
-@description('App registration (client) ID of the bot. Empty on the first run: the bot is added on the second run, after quickstart §3.1. The registration has no client secret: it trusts the bot managed identity below (R-18).')
+@description('App registration (client) ID of the bot, in the Azure tenant. scripts/setup_apps.py creates it and fills this in (deploy.sh runs it). No client secret: it trusts the bot managed identity below (R-18).')
 param botAppId string = ''
+
+@description('App registration (client) ID of the site-grant service, in the Azure tenant. scripts/setup_apps.py creates it and fills this in. No client secret: it trusts the site-grant managed identity below.')
+param siteGrantAppId string = ''
 
 @description('App Service plan SKU. B1 is enough for the demo; use P0v3 for always-on in production.')
 param appServiceSku string = 'B1'
@@ -78,8 +83,12 @@ var jobs = [
   { name: 'digest', frequency: 'Day', interval: 1 } // the service decides whose digest is due (jobs.digest_due)
 ]
 var jobAudience = 'api://${botAppId}'
-// The site-grant workflow grants the bot app (botAppId), so it is added on the second run.
-var hasSiteGrant = hasBot
+// The Azure tenant: the managed identities, the app registrations (their home) and SQL's admin
+// group are here, so their tokens and federated credentials name it (R-24).
+var azureTenantId = subscription().tenantId
+// The site-grant service grants the bot app (botAppId), so it needs both registrations.
+var hasSiteGrant = hasBot && !empty(siteGrantAppId)
+var siteGrantAudience = 'api://${siteGrantAppId}'
 
 // ---------- Monitoring ----------
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
@@ -207,7 +216,7 @@ resource sqlServer 'Microsoft.Sql/servers@2023-08-01' = {
       azureADOnlyAuthentication: true
       login: sqlAdminGroupName
       sid: sqlAdminGroupObjectId
-      tenantId: tenantId
+      tenantId: azureTenantId
       principalType: 'Group'
     }
   }
@@ -270,10 +279,17 @@ resource schedulerIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@202
   location: location
 }
 
-// The service's identity for calling the site-grant workflow (002 plan, FR-KO-020). A separate
-// user-assigned identity, so the workflow can name its caller without a dependency cycle.
+// The service's identity for calling the site-grant service (002 plan, FR-KO-020). A separate
+// user-assigned identity, so the site-grant service can name its only caller.
 resource siteGrantCaller 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: '${base}-sitegrant-caller-id'
+  location: location
+}
+
+// The site-grant service's own identity. Its app registration (siteGrantAppId) trusts it through
+// a federated credential and holds Sites.FullControl.All; only the site-grant web app has it.
+resource siteGrantIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: '${base}-sitegrant-id'
   location: location
 }
 
@@ -306,7 +322,8 @@ resource web 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'true' }
         { name: 'PYTHONPATH', value: '/home/site/wwwroot/src' }
         { name: 'PORT', value: '8000' }
-        { name: 'MILES_TENANT_ID', value: tenantId }
+        { name: 'MILES_M365_TENANT_ID', value: m365TenantId }
+        { name: 'MILES_AZURE_TENANT_ID', value: azureTenantId }
         { name: 'FOUNDRY_PROJECT_ENDPOINT', value: 'https://${foundry.properties.customSubDomainName}.services.ai.azure.com/api/projects/${project.name}' }
         { name: 'FOUNDRY_AGENT_NAME', value: 'miles' }
         { name: 'FOUNDRY_AGENT_VERSION', value: agentVersion }
@@ -327,17 +344,19 @@ resource web 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'MILES_TEAM_ALIAS_PREFIX', value: teamAliasPrefix }
         { name: 'MILES_JOB_CALLER_OBJECT_ID', value: schedulerIdentity.properties.principalId }
         { name: 'MILES_JOB_AUDIENCE', value: hasBot ? jobAudience : '' }
-        // The site-grant workflow (each new project team's site) and the identity to call it with.
-        { name: 'MILES_SITE_GRANT_URL', value: hasSiteGrant ? listCallbackUrl('${siteGrant.id}/triggers/manual', '2019-05-01').basePath : '' }
+        // The site-grant service (each new project team's site) and the identity to call it with.
+        { name: 'MILES_SITE_GRANT_URL', value: hasSiteGrant ? 'https://${siteGrantWeb!.properties.defaultHostName}/api/grant' : '' }
+        { name: 'MILES_SITE_GRANT_AUDIENCE', value: hasSiteGrant ? siteGrantAudience : '' }
         { name: 'MILES_SITE_GRANT_CALLER_CLIENT_ID', value: siteGrantCaller.properties.clientId }
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
         // The bot app and the managed identity its federated credential trusts (R-18)
         { name: 'MILES_BOT_APP_ID', value: botAppId }
         { name: 'MILES_BOT_IDENTITY_CLIENT_ID', value: botIdentity.properties.clientId }
-        // Microsoft 365 Agents SDK connection (load_configuration_from_env): no secret
+        // Microsoft 365 Agents SDK connection (load_configuration_from_env): no secret. TENANTID is
+        // the app registration's home (the Azure tenant); Teams users may be in m365TenantId.
         { name: 'CONNECTIONS__SERVICE_CONNECTION__SETTINGS__AUTHTYPE', value: 'FederatedCredentials' }
         { name: 'CONNECTIONS__SERVICE_CONNECTION__SETTINGS__CLIENTID', value: botAppId }
-        { name: 'CONNECTIONS__SERVICE_CONNECTION__SETTINGS__TENANTID', value: tenantId }
+        { name: 'CONNECTIONS__SERVICE_CONNECTION__SETTINGS__TENANTID', value: azureTenantId }
         { name: 'CONNECTIONS__SERVICE_CONNECTION__SETTINGS__FEDERATEDCLIENTID', value: botIdentity.properties.clientId }
       ]
     }
@@ -354,7 +373,9 @@ resource bot 'Microsoft.BotService/botServices@2022-09-15' = if (hasBot) {
     displayName: 'Miles'
     endpoint: 'https://${web.properties.defaultHostName}/api/messages'
     msaAppId: botAppId
-    msaAppTenantId: tenantId
+    // The app registration's home tenant. "SingleTenant" is the bot type Teams wants for every new
+    // bot; whether other tenants can use it is set by the app's sign-in audience (setup_apps.py, R-24).
+    msaAppTenantId: azureTenantId
     msaAppType: 'SingleTenant'
     disableLocalAuth: true
   }
@@ -409,173 +430,48 @@ resource schedulers 'Microsoft.Logic/workflows@2019-05-01' = [for job in jobs: i
   }
 }]
 
-// ---------- Site-grant workflow: gives Miles write on a NEW project team's site ----------
-// The only identity in this resource group that holds Sites.FullControl.All (granted by the
-// admin with Group.Read.All and Channel.ReadBasic.All, quickstart §3.7). Miles itself keeps
-// Sites.Selected. Input: a team ID, and a channel ID for a private project channel. It grants
-// only if the Miles app owns the team's group, the group's alias starts with teamAliasPrefix
-// and the group is less than 2 days old, and it grants 'write' to the Miles app (botAppId)
-// only. Callers: the siteGrantCaller identity only. (002 plan, FR-KO-020, CHK-25)
-resource siteGrant 'Microsoft.Logic/workflows@2019-05-01' = if (hasSiteGrant) {
-  name: '${base}-site-grant'
+// ---------- Site-grant service: gives Miles write on a NEW project team's site ----------
+// A small second web app on the same plan, running the same code (miles_service.site_grant).
+// Its identity (siteGrantIdentity) is trusted by the "Miles site grant" app registration, the
+// only identity that holds Sites.FullControl.All (with Group.Read.All, Channel.ReadBasic.All and
+// Application.Read.All, consented in the Microsoft 365 tenant, quickstart §3). Miles itself
+// keeps Sites.Selected. It
+// grants only if the Miles app owns the team's group, the alias starts with teamAliasPrefix and
+// the group is less than 2 days old, and it grants 'write' to the Miles app (botAppId) only.
+// Caller: the siteGrantCaller identity only, with a token from the Azure tenant. It replaces a
+// Logic App: a Logic App's managed identity only gets tokens from its own tenant, and Logic Apps
+// has no documented way to exchange it for the other tenant's, so it would need a secret
+// (R-24). (002 plan, FR-KO-020, CHK-25)
+resource siteGrantWeb 'Microsoft.Web/sites@2024-04-01' = if (hasSiteGrant) {
+  name: '${base}-sitegrant'
   location: location
-  identity: { type: 'SystemAssigned' }
+  kind: 'app,linux'
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${siteGrantIdentity.id}': {} }
+  }
   properties: {
-    state: 'Enabled'
-    accessControl: {
-      triggers: {
-        openAuthenticationPolicies: {
-          policies: {
-            milesService: {
-              type: 'AAD'
-              claims: [
-                { name: 'iss', value: '${environment().authentication.loginEndpoint}${tenantId}/' }
-                { name: 'aud', value: jobAudience }
-                { name: 'oid', value: siteGrantCaller.properties.principalId } // [VERIFY] R-17, CHK-25
-              ]
-            }
-          }
-        }
-      }
-    }
-    definition: {
-      '$schema': 'https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#'
-      contentVersion: '1.0.0.0'
-      triggers: {
-        manual: {
-          type: 'Request'
-          kind: 'Http'
-          inputs: {
-            method: 'POST'
-            schema: {
-              type: 'object'
-              properties: { teamId: { type: 'string' }, channelId: { type: 'string' } }
-              required: [ 'teamId' ]
-            }
-          }
-        }
-      }
-      actions: {
-        get_group: {
-          type: 'Http'
-          inputs: {
-            method: 'GET'
-            uri: 'https://graph.microsoft.com/v1.0/groups/@{encodeUriComponent(triggerBody()?[\'teamId\'])}?$select=id,mailNickname,createdDateTime'
-            authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
-          }
-        }
-        get_owner_apps: {
-          type: 'Http'
-          runAfter: { get_group: [ 'Succeeded' ] }
-          inputs: {
-            method: 'GET'
-            uri: 'https://graph.microsoft.com/v1.0/groups/@{encodeUriComponent(triggerBody()?[\'teamId\'])}/owners/microsoft.graph.servicePrincipal?$select=appId'
-            authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
-          }
-        }
-        only_new_miles_teams: {
-          type: 'If'
-          runAfter: { get_owner_apps: [ 'Succeeded' ] }
-          expression: {
-            and: [
-              { contains: [ '@{string(body(\'get_owner_apps\'))}', botAppId ] }
-              { startsWith: [ '@body(\'get_group\')?[\'mailNickname\']', teamAliasPrefix ] }
-              { greater: [ '@ticks(body(\'get_group\')?[\'createdDateTime\'])', '@ticks(addDays(utcNow(), -2))' ] }
-            ]
-          }
-          actions: {
-            get_team_site: {
-              type: 'Http'
-              inputs: {
-                method: 'GET'
-                uri: 'https://graph.microsoft.com/v1.0/groups/@{encodeUriComponent(triggerBody()?[\'teamId\'])}/sites/root?$select=id'
-                authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
-              }
-            }
-            grant_team_site: {
-              type: 'Http'
-              runAfter: { get_team_site: [ 'Succeeded' ] }
-              inputs: {
-                method: 'POST'
-                uri: 'https://graph.microsoft.com/v1.0/sites/@{body(\'get_team_site\')?[\'id\']}/permissions'
-                body: {
-                  roles: [ 'write' ]
-                  grantedToIdentities: [ { application: { id: botAppId, displayName: 'Miles' } } ]
-                }
-                authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
-              }
-            }
-            private_channel_given: {
-              type: 'If'
-              runAfter: { grant_team_site: [ 'Succeeded' ] }
-              expression: {
-                and: [ { not: { equals: [ '@coalesce(triggerBody()?[\'channelId\'], \'\')', '' ] } } ]
-              }
-              actions: {
-                get_channel: {
-                  type: 'Http'
-                  inputs: {
-                    method: 'GET'
-                    uri: 'https://graph.microsoft.com/v1.0/teams/@{encodeUriComponent(triggerBody()?[\'teamId\'])}/channels/@{encodeUriComponent(triggerBody()?[\'channelId\'])}?$select=id,membershipType'
-                    authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
-                  }
-                }
-                get_channel_folder: {
-                  type: 'Http'
-                  runAfter: { get_channel: [ 'Succeeded' ] }
-                  inputs: {
-                    method: 'GET'
-                    uri: 'https://graph.microsoft.com/v1.0/teams/@{encodeUriComponent(triggerBody()?[\'teamId\'])}/channels/@{encodeUriComponent(triggerBody()?[\'channelId\'])}/filesFolder'
-                    authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
-                  }
-                }
-                grant_channel_site: {
-                  type: 'Http'
-                  runAfter: { get_channel_folder: [ 'Succeeded' ] }
-                  inputs: {
-                    method: 'POST'
-                    uri: 'https://graph.microsoft.com/v1.0/sites/@{body(\'get_channel_folder\')?[\'parentReference\']?[\'siteId\']}/permissions'
-                    body: {
-                      roles: [ 'write' ]
-                      grantedToIdentities: [ { application: { id: botAppId, displayName: 'Miles' } } ]
-                    }
-                    authentication: { type: 'ManagedServiceIdentity', audience: 'https://graph.microsoft.com' }
-                  }
-                }
-              }
-              else: { actions: {} }
-            }
-            granted: {
-              type: 'Response'
-              runAfter: { private_channel_given: [ 'Succeeded' ] }
-              inputs: { statusCode: 200, body: { teamSiteId: '@{body(\'get_team_site\')?[\'id\']}' } }
-            }
-            site_not_ready: {
-              type: 'Response'
-              runAfter: { private_channel_given: [ 'Failed' ] }
-              inputs: { statusCode: 409, body: { error: 'A site is not ready yet; try again later.' } }
-            }
-            team_site_not_ready: {
-              type: 'Response'
-              runAfter: { get_team_site: [ 'Failed' ] }
-              inputs: { statusCode: 409, body: { error: 'The team\'s site is not ready yet; try again later.' } }
-            }
-          }
-          else: {
-            actions: {
-              refused: {
-                type: 'Response'
-                inputs: { statusCode: 403, body: { error: 'Only new project teams that Miles owns.' } }
-              }
-            }
-          }
-        }
-        not_found: {
-          type: 'Response'
-          runAfter: { only_new_miles_teams: [ 'Skipped' ] } // the team or its owners could not be read
-          inputs: { statusCode: 403, body: { error: 'Only new project teams that Miles owns.' } }
-        }
-      }
+    serverFarmId: plan.id
+    httpsOnly: true
+    siteConfig: {
+      linuxFxVersion: 'PYTHON|3.12'
+      alwaysOn: appServiceSku != 'B1' && appServiceSku != 'F1'
+      ftpsState: 'Disabled'
+      minTlsVersion: '1.2'
+      appCommandLine: 'python -m miles_service.site_grant'
+      appSettings: [
+        { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'true' }
+        { name: 'PYTHONPATH', value: '/home/site/wwwroot/src' }
+        { name: 'PORT', value: '8000' }
+        { name: 'MILES_M365_TENANT_ID', value: m365TenantId }
+        { name: 'MILES_AZURE_TENANT_ID', value: azureTenantId }
+        { name: 'MILES_SITE_GRANT_APP_ID', value: siteGrantAppId }
+        { name: 'MILES_SITE_GRANT_IDENTITY_CLIENT_ID', value: siteGrantIdentity.properties.clientId }
+        { name: 'MILES_SITE_GRANT_CALLER_OBJECT_ID', value: siteGrantCaller.properties.principalId }
+        { name: 'MILES_BOT_APP_ID', value: botAppId }
+        { name: 'MILES_TEAM_ALIAS_PREFIX', value: teamAliasPrefix }
+        { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
+      ]
     }
   }
 }
@@ -664,4 +560,8 @@ output botIdentityClientId string = botIdentity.properties.clientId
 output botIdentityPrincipalId string = botIdentity.properties.principalId
 output schedulerPrincipalId string = schedulerIdentity.properties.principalId
 output botEnabled bool = hasBot
-output siteGrantPrincipalId string = hasSiteGrant ? siteGrant!.identity.principalId : ''
+// For the site-grant app's federated credential (setup_apps.py credentials)
+output siteGrantIdentityPrincipalId string = siteGrantIdentity.properties.principalId
+output siteGrantWebAppName string = hasSiteGrant ? siteGrantWeb!.name : ''
+output azureTenantId string = azureTenantId
+output m365TenantId string = m365TenantId

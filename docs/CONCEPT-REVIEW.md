@@ -106,7 +106,7 @@ close-out lessons (`007`).
 | Feature | How it helps PMs | Spec |
 |---|---|---|
 | **Kickoff creates the workspace** (added after review) | One kickoff form ([template](kickoff-template.md)) and one Approve create the project's own team and project channel, its Planner plan with dated tasks, the linked records, folders, roles and project email. The brief assumed the Team and plan already existed. | `002` |
-| **One team per project** (added after review) | Each project gets its own private team with a *Delivery* channel (standard by default; a private channel is an opt-in, off until the tenant checks pass). The team is the privacy boundary, and deleting it undoes a failed kickoff. Miles creates teams with the app's own identity (`Group.Create`, `Team.Create`) instead of the brief's dedicated user account, and a small site-grant workflow gives Miles access to each new team's files, so Miles never needs access to every site. The PM sends the proposal and BOM in personal chat, so no shared folder is needed. | `002`, R-17 |
+| **One team per project** (added after review) | Each project gets its own private team with a *Delivery* channel (standard by default; a private channel is an opt-in, off until the tenant checks pass). The team is the privacy boundary, and deleting it undoes a failed kickoff. Miles creates teams with the app's own identity (`Group.Create`, `Team.Create`) instead of the brief's dedicated user account, and a small site-grant service gives Miles access to each new team's files, so Miles never needs access to every site. The PM sends the proposal and BOM in personal chat, so no shared folder is needed. | `002`, R-17 |
 | **Milestone readiness**: "Are we ready for UAT?" | A green/amber/red answer with the open prerequisites, overdue blockers and risks, in seconds and read-only. It fits the name *Miles*. | `003` |
 | **Unlinked-task digest** | A weekly card listing tasks with no "why", with suggested links to approve in one tap. It keeps impact answers complete (the brief's risk "links are incomplete"). | `005` |
 | **Change log / baseline diff**: "What changed since kickoff and why?" | Ready-made input for steering meetings and change orders, built from the approval audit trail that already exists. | `006` |
@@ -172,8 +172,9 @@ So:
 See `specs/000-platform/research.md` for each item, with its owner and fallback.
 1. Azure subscription or credits from the organisers; allowed regions and which candidate
    models they offer (the model itself is chosen by evaluation).
-2. Hackathon tenant or our own tenant (this decides how much setup is redone, see the
-   portability section of `000-platform/quickstart.md`).
+2. ~~Hackathon tenant or our own tenant.~~ **Decided** (2026-12-26): the Azure
+   subscription and Microsoft 365 are in separate tenants; Miles works across them with
+   no secret, and day-1 checks confirm Teams and Graph (`research.md` R-24).
 3. Teams admin approval for a custom app in the demo tenant.
 4. Real lessons with names removed, or synthetic only.
 5. Pay-as-you-go Azure cost compared with Microsoft 365 Copilot licences (pitch only).

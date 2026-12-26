@@ -14,7 +14,9 @@ permissions and timing. Evaluation cases (`EV-*`) are in `datasets/*.jsonl`.
 
 ### CHK-01
 **unit** · Identity: `Caller` is built from `activity.from_property.aad_object_id` and the
-tenant ID; a user ID written in the message text is ignored; another tenant is rejected.
+tenant ID; a user ID written in the message text is ignored; another tenant is rejected,
+and every Teams turn from a tenant other than the Microsoft 365 tenant stops before any
+handler runs (`app.py` `before_turn`; the app is multi-tenant across two tenants, R-24).
 
 ### CHK-02
 **unit** · Authorisation matrix: every (role × action × same/other project) combination
@@ -34,10 +36,13 @@ and revert restoring `before`.
 ### CHK-05
 **unit** + **deploy** · No secrets in Azure (`tests/test_secretless.py`): `main.bicep`
 sets the Agents SDK to `FederatedCredentials` and has no client secret or Key Vault; the
-service refuses a dev secret in App Service. After deploy: the bot app registration has no
-password or certificate (`az ad app credential list` is empty; `deploy.sh` warns), its
-federated credential trusts the bot managed identity, Teams messages and a Graph call
-work, and SQL, Search and Foundry use the web app's managed identity.
+service refuses a dev secret in App Service; `scripts/setup_apps.py` never creates one
+(`tests/test_setup_apps.py`). With two tenants (R-24), the apps' home and the Agents SDK
+tenant are the Azure tenant and Graph tokens come from the Microsoft 365 tenant. After
+deploy: neither app registration has a password or certificate (`az ad app credential
+list` is empty; `deploy.sh` warns), each federated credential trusts its managed identity,
+Teams messages and a Graph call work, and SQL, Search and Foundry use the web app's
+managed identity.
 
 ### CHK-06
 **deploy** · Graph permissions on the app registration equal the table in
@@ -57,9 +62,9 @@ with no message body in the logs or spans.
 `task` row within 15 minutes; a deleted task gets `deleted_in_planner = 1`.
 
 ### CHK-10
-**unit** · Jobs and intake: `/api/jobs/*` rejects calls without the Logic App's
-identity; mail to an unknown address is moved to `Unmatched` with no reply and no
-Evidence row.
+**unit** · Jobs and intake: `/api/jobs/*` rejects calls without the scheduler's
+managed-identity token from the Azure tenant (`tests/test_service_auth.py`); mail to an
+unknown address is moved to `Unmatched` with no reply and no Evidence row.
 
 ### CHK-11
 **unit** · Proactive messages: approval cards go only to the PM and deputy; digests only
@@ -136,12 +141,13 @@ reaches Miles. With private channels turned on: a person added to the team later
 not see the private channel.
 
 ### CHK-25
-**integration** · Site-grant workflow (`infra/main.bicep`): it accepts calls only from
-the Miles service's caller identity; it refuses a team Miles does not own, a team whose
-alias lacks the project prefix, and a team older than 2 days; it grants `write` to the
-Miles app only, on the team's site (and a private channel's site), and the grant is
-visible in `GET /sites/{id}/permissions`. Miles's own identity cannot delete a team it
-did not create.
+**unit** + **integration** · Site-grant service (`site_grant.py`,
+`tests/test_site_grant.py`): it accepts calls only from the Miles service's caller
+identity, with a token from the Azure tenant; it refuses a team Miles does not own, a
+team whose alias lacks the project prefix, and a team older than 2 days; it grants
+`write` to the Miles app only, on the team's site (and a private channel's site), once.
+After deploy: the grant is visible in `GET /sites/{id}/permissions`, and Miles's own
+identity cannot delete a team it did not create.
 
 ### CHK-26
 **unit** · Prompt Shields and guardrails (`tests/test_agent_runner.py`): a flagged user

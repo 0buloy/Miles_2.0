@@ -1,86 +1,126 @@
 # Quickstart: deploy Miles and run the demo
 
-This is the path from an empty subscription to the Phoenix/Unicorn demo. Steps marked
-**(tenant)** need a Microsoft 365 / Entra admin; everything else is in the Azure
-subscription.
+This is the path from an empty subscription to the Phoenix/Unicorn demo. Miles uses
+**two tenants** (decided 2026-12-26, R-24):
+
+- the **Azure tenant**: the subscription, Miles's resources and managed identities, and
+  its two app registrations;
+- the **Microsoft 365 tenant**: Teams, Planner, Exchange, SharePoint and the people.
+
+One tenant also works: use the same ID for both. Steps marked **(Microsoft 365)** need an
+admin of the Microsoft 365 tenant; everything else is done from the Azure tenant.
 
 ## 0. Prerequisites
 
-- An Azure subscription with Owner (or Contributor + User Access Administrator) on one
-  resource group, and the Azure CLI (`az`), Bicep and Python 3.12.
-- Microsoft 365 tenant admin help for the **(tenant)** steps.
-- Answers to R-04 (region, models) and R-06 (which tenant) in `research.md`.
+- In the Azure tenant: Owner (or Contributor + User Access Administrator) on one resource
+  group, permission to create app registrations (the default for users, or the
+  *Application Developer* role), and the Azure CLI (`az`), Bicep and Python 3.12.
+- In the Microsoft 365 tenant: a Global Administrator or Privileged Role Administrator
+  for one consent click per app, an Exchange admin for the intake mailbox, and a Teams
+  admin for the app upload.
+- Answers to R-04 (region, models) in `research.md`.
 
 ## 1. Fill in the parameters
 
 Copy `infra/main.parameters.example.json` to `infra/main.parameters.json` and fill it in:
-subscription, region, name prefix, tenant ID, chat and embedding model names, and the
-intake mailbox address. **Nothing environment-specific goes anywhere else** (FR-PLT-017).
+subscription, region, name prefix, **`m365TenantId`** (the Microsoft 365 tenant's ID),
+chat and embedding model names, and the intake mailbox address. Leave `botAppId` and
+`siteGrantAppId` empty: the deploy creates both apps and fills them in. The SQL admin
+group (`sqlAdminGroupObjectId`) is a group in the **Azure** tenant; the PM group
+(`pmGroupId`, §3.4) is a group in the **Microsoft 365** tenant. **Nothing
+environment-specific goes anywhere else** (FR-PLT-017).
 
 The chat model is the one `eval/choose_model.py` picked (§7, R-04). On a first deploy,
 before any evaluation has run, use the newest chat model your region offers and run the
 model choice once the demo data is in.
 
-## 2. Deploy Azure resources
+## 2. Deploy (one run)
+
+```bash
+az login --tenant <Azure tenant ID>
+```
 
 ```bash
 ./infra/deploy.sh infra/main.parameters.json
 ```
 
-This creates the resource group with: Foundry account + project + model deployments (with
-the `miles-guardrails` policy), App Service plan + web app (managed identities), Azure SQL
-(Entra-only), Azure AI Search, a storage account for the bot's conversation state (no
-keys), Application Insights, the scheduler identity and the bot identity. There is no Key Vault: Miles stores no secret (FR-PLT-014). Run it a **second time** after
-step 3.1 with `botAppId` set: that adds the Bot Service registration, its Teams channel and
-one small scheduler Logic App per job (each only calls `POST /api/jobs/{name}`), and the
-**site-grant** Logic App (§3.7).
+One run does all of this, and running it again is safe:
 
-## 3. Tenant setup (tenant)
+1. **App registrations** (`scripts/setup_apps.py`), in the Azure tenant: *Miles* (the
+   Teams bot and its Graph identity) and *Miles site grant* (the only identity that can
+   grant SharePoint sites). Both are multi-tenant when Microsoft 365 is another tenant,
+   have no client secret, and ask for exactly the Graph permissions in `plan.md`. Their
+   IDs are saved to the parameters file.
+2. **Azure resources**: Foundry account + project + model deployments (with the
+   `miles-guardrails` policy), App Service plan, the Miles web app and the small
+   site-grant web app (managed identities), Azure SQL (Entra-only), Azure AI Search, a
+   storage account for the bot's conversation state (no keys), Application Insights, the
+   Bot Service registration with its Teams channel, and one small scheduler Logic App per
+   job (each only calls `POST /api/jobs/{name}`). There is no Key Vault: Miles stores no
+   secret (FR-PLT-014).
+3. **Federated credentials**: each app trusts its managed identity, so Teams, Graph and
+   the site grant work without a secret (R-18); it warns if an app has a secret.
+4. **The code**, to both web apps.
+5. **What to do next**, printed at the end: two consent links and the Exchange commands
+   for §3.1 and §3.2, with Miles's app ID and your mailbox filled in.
 
-1. **App registration** for the bot (single-tenant), **with no client secret**. Set the
-   Application ID URI to `api://<app id>` (the scheduler's token audience), put the app ID
-   in `botAppId`, and re-run `deploy.sh`. The second run adds a federated identity
-   credential that trusts the bot managed identity, so Teams and Graph work without a
-   secret (R-18), and warns if the registration still has a secret or certificate.
-2. **Graph application permissions** from `plan.md`, with admin consent. `Tasks.ReadWrite.All`
-   reaches every plan in the tenant; Miles limits itself in code, and IT security signs off
-   on that (R-22, T039). Ask the tenant admin to send **Microsoft Graph activity logs** to
-   the Miles Log Analytics workspace, so Planner writes by Miles can be audited, and keep
-   Owner/Contributor on the resource group to the named delivery leads.
-3. **Sites.Selected**: nothing to grant by hand. Each project team's site is granted to
-   Miles by the site-grant workflow when the team is created (§3.7, R-10).
-4. **Intake mailbox** `miles-intake@` with plus addressing on, the mail-flow rule for
-   older projects' group addresses, and the RBAC for Applications scope (R-03).
-5. **PM group and team policies.** Create an Entra security group of the people who may
-   start projects and put its ID in `pmGroupId`; re-run `deploy.sh`. Miles creates one
-   private team per project at kickoff (`002`). Check the tenant's group naming policy,
-   creation restrictions and expiry policy with the admin (R-17); the team alias prefix is
-   `teamAliasPrefix` (`proj-`).
-6. **Teams app**: zip `appPackage/` and upload it to the organisation's app catalog (R-05).
-   Allow it in the Teams admin centre so Miles can install it in each new project team
-   with its RSC permission. For the demo, Phoenix's team and plan are created by
-   `seed.py`; Unicorn is created live by the kickoff.
-7. **Site-grant workflow.** Give its managed identity (`siteGrantPrincipalId` output of
-   `deploy.sh`) the Graph application permissions `Sites.FullControl.All`,
-   `Group.Read.All` and `Channel.ReadBasic.All`, with admin consent. It is the only
-   identity that holds them; it grants Miles `write` on a new project team's site, only
-   for teams Miles owns and created less than 2 days ago (002 plan, CHK-25). If your
-   organisation does not allow this, grant each new team's site to Miles by hand when
-   Miles asks (it tells the PM after 24 hours).
-8. **Private channels (optional).** Leave `allowPrivateChannels` false until the private
-   channel checks in R-17 pass. Then set it to true and re-run `deploy.sh`; the kickoff
-   form then offers a private project channel.
+## 3. Microsoft 365 setup (Microsoft 365)
 
-9. **Evaluation in CI (optional, recommended).** Create a GitHub environment `eval` and
-   an Entra app (or user-assigned identity) with a federated credential for this
-   repository's `eval` environment, with Azure AI User on the Foundry project. Set the
-   environment variables listed at the top of `.github/workflows/eval.yml`. No secret is
+1. **Consent.** A Global Administrator or Privileged Role Administrator of the Microsoft
+   365 tenant opens the two links the deploy printed and accepts each; the page then
+   says "Done". This adds *Miles* and *Miles site grant* to that tenant's *Enterprise
+   applications* with exactly the permissions in `plan.md`. Open the links again
+   whenever that list changes (for example after §3.6). If the organisation won't
+   consent to *Miles site grant* (it can grant any site), skip that link: Miles then asks
+   for each new team's site to be granted by hand (it tells the PM after 24 hours).
+   `Tasks.ReadWrite.All` reaches every plan in the tenant; Miles limits itself in code,
+   and IT security signs off on that (R-22, T039).
+2. **Intake mailbox** (Exchange admin): create the shared mailbox `miles-intake@` with
+   plus addressing on, and the mail-flow rule for older projects' group addresses (R-03).
+   Then run the PowerShell the deploy printed. It limits Miles to that one mailbox with
+   **Exchange RBAC for Applications**: `New-ServicePrincipal` (paste the *Object ID* of
+   *Miles* from *Enterprise applications* in the Microsoft 365 tenant, not from *App
+   registrations*), `New-ManagementScope`, `New-ManagementRoleAssignment` with the role
+   *Application Mail.ReadWrite*, and `Test-ServicePrincipalAuthorization` to check it.
+   It can take up to 2 hours to apply. **Don't** grant the Graph permission `Mail.ReadWrite`
+   in Entra: that would open every mailbox.
+3. **Sites.Selected**: nothing to do. Each project team's site is granted to Miles by the
+   site-grant service when the team is created (R-10).
+4. **PM group and team policies.** Create a security group (in the Microsoft 365 tenant)
+   of the people who may start projects and put its ID in `pmGroupId`; re-run
+   `deploy.sh`. Miles creates one private team per project at kickoff (`002`). Check the
+   tenant's group naming policy, creation restrictions and expiry policy with the admin
+   (R-17); the team alias prefix is `teamAliasPrefix` (`proj-`).
+5. **Teams app** (Teams admin): build the package with
+   `python scripts/build_app_package.py` (the bot ID is `botAppId`) and upload it to the
+   Microsoft 365 tenant's app catalog (R-05). Allow it in the Teams admin centre so Miles
+   can install it in each new project team with its RSC permission. For the demo,
+   Phoenix's team and plan are created by `seed.py`; Unicorn is created live by the
+   kickoff.
+6. **Private channels (optional).** Leave `allowPrivateChannels` false until the private
+   channel checks in R-17 pass. Then set it to true, re-run `deploy.sh` (it adds one
+   permission to *Miles*) and open the *Miles* consent link again; the kickoff form then
+   offers a private project channel.
+7. **Planner audit (optional for the demo).** Ask the Microsoft 365 admin to turn on
+   **Microsoft Graph activity logs** and send them to a Log Analytics workspace, so
+   Planner writes by Miles can be audited outside Miles (R-22). With two tenants, the
+   Miles workspace is in the other tenant: that needs someone with access to both, or
+   Azure Lighthouse [VERIFY], else a workspace in the Microsoft 365 tenant. Miles's own
+   change log records every Planner write either way. Keep Owner/Contributor on the
+   resource group to the named delivery leads.
+8. **Evaluation in CI (optional, recommended).** Create a GitHub environment `eval` and
+   an Entra app (or user-assigned identity) **in the Azure tenant** with a federated
+   credential for this repository's `eval` environment, with Azure AI User on the Foundry
+   project. Set the environment variables listed at the top of
+   `.github/workflows/eval.yml` (`AZURE_TENANT_ID` is the Azure tenant). No secret is
    stored in GitHub (R-20).
 
 **Local development** (dev tunnel): a laptop has no managed identity, so use a separate
-dev app registration with a client secret in a local `.env` only:
-`CONNECTIONS__SERVICE_CONNECTION__SETTINGS__AUTHTYPE=ClientSecret`, `...__CLIENTSECRET`
-and `MILES_DEV_CLIENT_SECRET`. The service refuses `MILES_DEV_CLIENT_SECRET` in App Service.
+dev app registration with a client secret in a local `.env` only. Register it in the
+**Microsoft 365** tenant (single tenant), so it needs no cross-tenant consent, and set both
+`MILES_M365_TENANT_ID` and the Agents SDK `...__TENANTID` to that tenant, with
+`CONNECTIONS__SERVICE_CONNECTION__SETTINGS__AUTHTYPE=ClientSecret`, `...__CLIENTSECRET` and
+`MILES_DEV_CLIENT_SECRET`. The service refuses `MILES_DEV_CLIENT_SECRET` in App Service.
 
 ## 4. Database and data
 
@@ -150,35 +190,41 @@ note and `created_by_cr_id` after the baseline). Keep a backup recording of the 
 
 ## Moving to another subscription or tenant
 
-Use this when the organisers' subscription or tenant differs from ours (R-06). Target:
-under 1 hour for a subscription move (SC-PLT-04).
+Use this when the organisers' subscription or tenant differs from ours. Target: under 1
+hour for a subscription move (SC-PLT-04). Re-running `deploy.sh` does most of it.
 
-### Same tenant, new subscription
+### New subscription in the same Azure tenant
 
-- [ ] Update `infra/main.parameters.json` (subscription, region, models) and run `deploy.sh`.
+- [ ] Update `infra/main.parameters.json` (subscription, region, models; keep `botAppId`
+      and `siteGrantAppId`) and run `deploy.sh`. It points both apps' federated
+      credentials at the new managed identities, which stops the old environment's bot
+      and site grant. If it says the bot's app ID is already used by another bot,
+      delete the old resource group's Bot Service first.
 - [ ] Check model quota in the new region (R-04).
-- [ ] Re-grant the **new** managed identity: SQL roles (Search, Foundry and Prompt Shields
-      roles are in `main.bicep`). The second `deploy.sh` run points the bot's federated
-      credential at the new bot identity, which stops the old environment's bot.
-- [ ] Point the existing bot app registration at the new web app's endpoint (Bot Service
-      messaging endpoint).
+- [ ] Re-grant the **new** web app identity its SQL roles (Search, Foundry and Prompt
+      Shields roles are in `main.bicep`).
 - [ ] Re-run `db_apply.py`, `seed.py` (or restore a `.bacpac`), the ingestion job and
       `publish_agent.py`.
 - [ ] Run the smoke test and `eval/run_eval.py --set access`.
 
-Unchanged: app registration, Graph consent, `Sites.Selected` grants, mailbox scope, Teams
-app, groups.
+Unchanged: Graph consent, `Sites.Selected` grants, the mailbox scope, the Teams app, groups.
 
-### New tenant
+### New Azure tenant (Microsoft 365 stays)
 
-Everything in the list above, plus:
-- [ ] New bot app registration (no secret) and Graph consent; `deploy.sh` adds its
-      federated credential.
+Everything above, plus:
+- [ ] Empty `botAppId` and `siteGrantAppId` and run `deploy.sh` from the new Azure
+      tenant (`az login --tenant`): it creates both apps there.
+- [ ] In the Microsoft 365 tenant: open the two new consent links, redo §3.2's Exchange
+      commands for the new Miles app, upload the Teams app again with the new bot ID
+      (§3.5), and remove the old *Miles* apps from *Enterprise applications*.
+- [ ] Recreate the SQL admin group in the new Azure tenant (`sqlAdminGroupObjectId`).
+
+### New Microsoft 365 tenant
+
+- [ ] Set `m365TenantId` and run `deploy.sh` (it makes the apps multi-tenant if needed).
+- [ ] All of §3 in the new tenant: consent, intake mailbox and its RBAC scope, PM group,
+      Teams app.
 - [ ] Recreate the Phoenix and Unicorn groups, Teams, plans and sites, and update
       `project` rows (group ID, plan ID, intake address).
-- [ ] Intake mailbox, mail-flow rule and RBAC for Applications scope.
-- [ ] `Sites.Selected` grants.
-- [ ] Upload the Teams app (new bot ID in `appPackage/manifest.json` through the
-      parameters) and get admin approval.
 - [ ] Re-map `project_role` to the new users' object IDs (`seed.py
       --roles roles.<tenant>.json`).

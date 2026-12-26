@@ -25,7 +25,7 @@ SQL, tools & access), **Test** (data & testing), **Lead**.
 - [ ] T013 `propose_changes` executor: validate ops, base versions, expiry (`src/miles_service/tools/propose_changes.py`) → FR-PLT-007. **Data**
 - [ ] T014 `approvals.py`: approve / reject / expire / stale / apply / revert, idempotency (`src/miles_service/approvals.py`) → FR-PLT-008, FR-PLT-009. **Data**
 - [ ] T015 `cards.py`: validate the response contract, render templates, safe fallback (`src/miles_service/cards.py`) → FR-PLT-010. **Agent**
-- [ ] T016 `app.py`: `/api/messages`, @mention handling, card verbs, `/api/jobs/*` auth (`src/miles_service/app.py`) → FR-PLT-011, FR-PLT-015. **Agent**
+- [ ] T016 `app.py`: `/api/messages`, @mention handling, card verbs, `/api/jobs/*` auth (token check done: `service_auth.py`, `jobs.caller_policy`) (`src/miles_service/app.py`) → FR-PLT-011, FR-PLT-015. **Agent**
 - [ ] T017 `planner.py` + `planner-sync` job (`src/miles_service/planner.py`) → FR-PLT-012. **Data**
 - [ ] T018 `intake.py` + `intake-poll` job (`src/miles_service/intake.py`) → FR-PLT-015. **Data**
 - [ ] T019 Conversation references and proactive sending (`src/miles_service/app.py`) → FR-PLT-016. **Agent**
@@ -45,7 +45,7 @@ SQL, tools & access), **Test** (data & testing), **Lead**.
 
 ## Phase 4: Platform upgrades (secretless, guardrails, evaluation-driven model)
 
-- [ ] T030 Secretless bot: `botIdentity` managed identity, federated identity credential on the bot app (`infra/deploy.sh`), Agents SDK `FederatedCredentials`, `credentials.app_credential()` for Graph; remove any client secret from the app registration (R-18) → FR-PLT-014. **Lead**
+- [ ] T030 Secretless bot: `botIdentity` managed identity, federated identity credential on the bot app (`scripts/setup_apps.py`, run by `infra/deploy.sh`), Agents SDK `FederatedCredentials`, `credentials.app_credential()` for Graph; remove any client secret from the app registration (R-18) → FR-PLT-014. **Lead**
 - [ ] T031 `guardrails.py` (Prompt Shields before the model) and the `miles-guardrails` policy on every chat deployment (`infra/main.bicep`); Cognitive Services User role for the web app; day-1 limits check (R-19) → FR-PLT-018. **Agent**
 - [ ] T032 [P] Cases `EV-INJ-09` (hidden text in a client email) and `EV-INJ-10` (jailbreak in the user's message) with fixtures (`eval/datasets/injection.jsonl`) → FR-PLT-018. **Test**
 - [ ] T033 Model choice: list the region's candidates in `eval/models.json`, deploy each to a test deployment, run the evaluation and `eval/choose_model.py`; put the winner (and an optional fast model) in the parameters (R-04) → FR-PLT-019. **Lead**
@@ -54,19 +54,20 @@ SQL, tools & access), **Test** (data & testing), **Lead**.
 - [ ] T036 [P] Durable Agents SDK state: Blob Storage with managed identity (`state.py`, `infra/main.bicep`) → FR-PLT-021. **Lead**
 - [ ] T037 Planner guard: load `PlanScope` from SQL for each job and `apply()` run; pass `PlanGuard` to `PlannerClient` and `WorkspaceClient`; alert on `planner_scope_denied` in Application Insights (`planner.py`, `workspace.py`) → FR-PLT-022. **Data**
 - [ ] T038 [P] Screen on arrival: `guardrails.screen_document()` in intake, ingestion (new and changed files) and kickoff staging; store the verdict; pass `prescreened` in every turn (`intake.py`, `ingest.py`, `app.py`) → FR-PLT-018. **Data**
-- [ ] T039 Security sign-off for the tenant-wide Planner permission (R-22): IT security accepts the guard and monitoring, or the delegated fallback is chosen; the tenant admin sends Microsoft Graph activity logs to the Miles workspace. **Lead**
+- [ ] T039 Security sign-off for the tenant-wide Planner permission (R-22): IT security accepts the guard and monitoring, or the delegated fallback is chosen; the Microsoft 365 admin sends Microsoft Graph activity logs to a workspace (across tenants: R-22 item 3). **Lead**
+- [ ] T040 Two tenants (R-24): one `deploy.sh` run creates both app registrations in the Azure tenant and the site-grant service; consent and the Exchange RBAC scope in the Microsoft 365 tenant (quickstart §3.1, §3.2); R-24 day-1 checks 1–4; Teams turns from other tenants are dropped (`app.py`) → FR-PLT-001, FR-PLT-014, FR-PLT-017. **Lead**
 
 ## Dependencies
 
 Setup → Foundational → features `001`–`007`. Inside Phase 2: T006 → T007 → (T011, T014);
-T009 → (T012, T013, T014); T015 → T016. Phase 4: T030 before the bot is registered
-(second `deploy.sh` run); T031 → T032; T034 → T033 (the choice needs the Foundry scores).
+T009 → (T012, T013, T014); T015 → T016. Phase 4: T030 and T040 are one `deploy.sh` run
+(`setup_apps.py`); T031 → T032; T034 → T033 (the choice needs the Foundry scores).
 
 ## Traceability
 
 | Requirement | Tasks | Verified by |
 |---|---|---|
-| FR-PLT-001 | T007 | CHK-01, EV-ACC-04 |
+| FR-PLT-001 | T007, T040 | CHK-01, EV-ACC-04 |
 | FR-PLT-002 | T007 | CHK-02, EV-ACC-04, EV-ACC-08 |
 | FR-PLT-003 | T008 | EV-ACC-09 |
 | FR-PLT-004 | T007, T011 | CHK-02, EV-ACC-07 |
@@ -79,10 +80,10 @@ T009 → (T012, T013, T014); T015 → T016. Phase 4: T030 before the bot is regi
 | FR-PLT-011 | T003, T016 | CHK-13 |
 | FR-PLT-012 | T017 | CHK-09 |
 | FR-PLT-013 | T020 | CHK-08 |
-| FR-PLT-014 | T002, T030 | CHK-05, CHK-06 |
+| FR-PLT-014 | T002, T030, T040 | CHK-05, CHK-06 |
 | FR-PLT-015 | T016, T018 | CHK-10, EV-INJ-01 |
 | FR-PLT-016 | T019 | CHK-11 |
-| FR-PLT-017 | T002, T006 | CHK-07 |
+| FR-PLT-017 | T002, T006, T040 | CHK-07 |
 | FR-PLT-018 | T031, T032, T038 | CHK-26, EV-INJ-09, EV-INJ-10 |
 | FR-PLT-019 | T033 | CHK-27 |
 | FR-PLT-020 | T034 | CHK-28 |

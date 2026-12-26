@@ -76,6 +76,14 @@ RoleLookup = Callable[[str], tuple[str, Mapping[str, Role], bool]]
 last value is membership of the project managers' Entra group (MILES_PM_GROUP_ID)."""
 
 
+def from_tenant(activity: Any, expected_tenant_id: str) -> bool:
+    """True only for an activity from the Microsoft 365 tenant. Miles's app is multi-tenant
+    when Azure is another tenant (R-24), so anyone could upload it to their own Teams;
+    app.py drops every turn from elsewhere before any handler runs (CHK-01)."""
+    tenant_id = getattr(getattr(activity, "conversation", None), "tenant_id", None)
+    return bool(tenant_id and expected_tenant_id and tenant_id.lower() == expected_tenant_id.lower())
+
+
 def caller_from_activity(activity: Any, expected_tenant_id: str, lookup_roles: RoleLookup) -> Caller:
     """Build the caller from a verified Teams activity (CHK-01).
 
@@ -84,11 +92,10 @@ def caller_from_activity(activity: Any, expected_tenant_id: str, lookup_roles: R
     """
     sender = getattr(activity, "from_property", None)
     user_oid = getattr(sender, "aad_object_id", None)
-    conversation = getattr(activity, "conversation", None)
-    tenant_id = getattr(conversation, "tenant_id", None)
+    tenant_id = getattr(getattr(activity, "conversation", None), "tenant_id", None)
     if not user_oid:
         raise AccessDenied("The activity has no Entra object ID.")
-    if not tenant_id or tenant_id.lower() != expected_tenant_id.lower():
+    if not from_tenant(activity, expected_tenant_id):
         raise AccessDenied("The activity is from another tenant.")
     display_name, project_roles, can_start = lookup_roles(user_oid)
     return Caller(

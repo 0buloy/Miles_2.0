@@ -1,0 +1,23 @@
+{
+  "_note": "Microsoft Graph application permissions that scripts/setup_apps.py puts on each app registration, so the Microsoft 365 admin consents to exactly this list. It must match the table in specs/000-platform/plan.md (tests/test_setup_apps.py checks). Mail is not here on purpose: the intake mailbox is granted through Exchange RBAC for Applications, and an Entra Mail permission would open every mailbox (R-03).",
+  "miles": [
+    "Tasks.ReadWrite.All",
+    "GroupMember.Read.All",
+    "Group.Create",
+    "Team.Create",
+    "Channel.Create",
+    "TeamsTab.Create",
+    "TeamsAppInstallation.ReadWriteForTeam.All",
+    "Channel.ReadBasic.All",
+    "Sites.Selected"
+  ],
+  "milesPrivateChannels": [
+    "ChannelMember.ReadWrite.All"
+  ],
+  "siteGrant": [
+    "Sites.FullControl.All",
+    "Group.Read.All",
+    "Channel.ReadBasic.All",
+    "Application.Read.All"
+  ]
+}

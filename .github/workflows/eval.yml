@@ -3,7 +3,8 @@ name: eval
 # Release gate against a deployed test environment (Constitution VIII, FR-PLT-019, FR-PLT-020):
 # our own cases, then Foundry's agent evaluators on the same responses, then the cloud red team.
 # Needs a GitHub environment "eval" with OIDC federation to Azure (no secrets) and these
-# variables: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, FOUNDRY_PROJECT_ENDPOINT,
+# variables (AZURE_TENANT_ID is the Azure tenant, not the Microsoft 365 one):
+# AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, FOUNDRY_PROJECT_ENDPOINT,
 # FOUNDRY_JUDGE_DEPLOYMENT, MILES_EVAL_URL, and optionally FOUNDRY_AGENT_VERSION.
 # Without them the job is skipped, so forks and new clones stay green.
 

@@ -18,6 +18,7 @@ dependencies = [
     "microsoft-agents-storage-blob>=1.11,<2",
     "msgraph-sdk>=1.68",
     "mssql-python>=1.0",
+    "pyjwt[crypto]>=2.8",
     "pyyaml>=6.0",
 ]
 

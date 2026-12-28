@@ -37,7 +37,8 @@ function global:New-ManagementRoleAssignment { [CmdletBinding()] param($App, $Ro
 function global:Get-Mailbox { [CmdletBinding()] param($ResultSize) $s.mailboxes | ForEach-Object { [pscustomobject]@{ PrimarySmtpAddress = $_ } } }
 function global:Test-ServicePrincipalAuthorization { [CmdletBinding()] param($Identity, $Resource)
   [pscustomobject]@{ RoleName = 'Application Mail.ReadWrite'; InScope = "$($s.reach -contains $Resource)" } }
-& $env:SCRIPT -TenantId $env:TENANT -AppId $env:APP -ObjectId $env:OBJECT -Mailbox $env:MAILBOX -Tries 3 -WaitSeconds 7
+try { & $env:SCRIPT -TenantId $env:TENANT -AppId $env:APP -ObjectId $env:OBJECT -Mailbox $env:MAILBOX -Tries 3 -WaitSeconds 7 }
+catch { $_.Exception.Message; exit 1 }  # uncaught, PowerShell would wrap the text to the screen
 """
 
 

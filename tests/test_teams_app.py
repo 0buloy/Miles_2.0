@@ -28,7 +28,8 @@ function global:Get-TeamsApp { [CmdletBinding()] param($ExternalId)
 function global:New-TeamsApp { [CmdletBinding()] param($DistributionMethod, $Path)
   Log "New-TeamsApp $DistributionMethod"; if ($s.refuses) { Write-Error $s.refuses } else { $s.has = $true } }
 function global:Set-TeamsApp { [CmdletBinding()] param($Id, $Path) Log "Set-TeamsApp $Id"; if ($s.refuses) { Write-Error $s.refuses } }
-& $env:SCRIPT -TenantId $env:TENANT -Package $env:PACKAGE
+try { & $env:SCRIPT -TenantId $env:TENANT -Package $env:PACKAGE }
+catch { $_.Exception.Message; exit 1 }  # uncaught, PowerShell would wrap the text to the screen
 """
 
 

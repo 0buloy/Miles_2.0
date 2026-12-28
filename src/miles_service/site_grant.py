@@ -38,18 +38,17 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Protocol
+from typing import Any
 from urllib.parse import quote
 
 from aiohttp import web
 
 from . import service_auth
 from .config import ConfigError
+from .graph import GRAPH, Graph, HttpGraph
 
 log = logging.getLogger("miles.site_grant")
 
-GRAPH = "https://graph.microsoft.com/v1.0"
-GRAPH_SCOPE = "https://graph.microsoft.com/.default"
 GUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 CHANNEL_ID = re.compile(r"^19:[A-Za-z0-9_.\-]+@thread\.(tacv2|skype)$")
 WRITE_ROLES = {"write", "owner", "fullcontrol"}
@@ -92,48 +91,6 @@ class SiteGrantSettings:
 
     def caller_policy(self) -> service_auth.CallerPolicy:
         return service_auth.CallerPolicy.for_app(self.azure_tenant_id, self.app_id, [self.caller_object_id])
-
-
-class Graph(Protocol):
-    async def get(self, path: str) -> tuple[int, dict[str, Any]]: ...
-    async def post(self, path: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]: ...
-    async def patch(self, path: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]: ...
-
-
-class HttpGraph:
-    """Microsoft Graph over aiohttp, with app tokens for the Microsoft 365 tenant."""
-
-    def __init__(self, credential: Any) -> None:
-        self._credential = credential
-        self._session: Any = None
-
-    async def _call(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
-        import aiohttp
-
-        if self._session is None:
-            self._session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30))
-        token = (await self._credential.get_token(GRAPH_SCOPE)).token
-        headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
-        async with self._session.request(method, GRAPH + path, json=body, headers=headers) as response:
-            try:
-                data = await response.json(content_type=None)
-            except ValueError:
-                data = {}
-            return response.status, data if isinstance(data, dict) else {}
-
-    async def get(self, path: str) -> tuple[int, dict[str, Any]]:
-        return await self._call("GET", path)
-
-    async def post(self, path: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        return await self._call("POST", path, body)
-
-    async def patch(self, path: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        return await self._call("PATCH", path, body)
-
-    async def close(self) -> None:
-        if self._session is not None:
-            await self._session.close()
-        await self._credential.close()
 
 
 @dataclass(frozen=True)

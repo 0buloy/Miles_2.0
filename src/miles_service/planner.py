@@ -98,7 +98,7 @@ class PlanGuard:
 
 
 class PlannerClient:
-    """Thin wrapper over msgraph-sdk. Task T017. Every method checks the guard first."""
+    """Planner calls over `graph.HttpGraph`. Task T017. Every method checks the guard first."""
 
     def __init__(self, guard: PlanGuard):
         self.guard = guard

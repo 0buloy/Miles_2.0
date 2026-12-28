@@ -14,7 +14,7 @@ Graph tokens are then requested from the Microsoft 365 tenant; the bot's own tok
 - Teams (Agents SDK): `CONNECTIONS__SERVICE_CONNECTION__SETTINGS__AUTHTYPE=FederatedCredentials`
   with `FEDERATEDCLIENTID` = the managed identity's client ID and `TENANTID` = the app's
   home (Azure) tenant (infra/main.bicep).
-- Graph (msgraph-sdk): `app_credential()` below, for the Microsoft 365 tenant.
+- Graph (`graph.py`): `app_credential()` below, for the Microsoft 365 tenant.
 - The site-grant service: `federated_app_credential()` with its own app and identity.
 - Azure resources (Foundry, SQL, Search): the web app's system-assigned identity.
 

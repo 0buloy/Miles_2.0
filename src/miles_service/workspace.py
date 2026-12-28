@@ -21,7 +21,7 @@ from .planner import PlanGuard
 
 
 class WorkspaceClient:
-    """Thin wrapper over msgraph-sdk with the app identity. Task T213.
+    """Graph calls over `graph.HttpGraph` with the app identity. Task T213.
 
     Planner calls pass the same PlanGuard as planner.py (FR-PLT-022): a plan Miles creates
     here is adopted into the scope; a reused plan must already be the project's plan in SQL.

@@ -25,7 +25,7 @@ in with a federated credential that trusts its managed identity.
 | Teams | Microsoft 365 Agents SDK for Python (`microsoft-agents-hosting-aiohttp`), registered in Azure Bot Service (bot type *Single Tenant*; its app is multi-tenant when Azure and Microsoft 365 are separate tenants, R-24) |
 | Data | Azure SQL Database (`mssql-python`, Entra authentication with managed identity) |
 | Search | Azure AI Search (`azure-search-documents`): indexes `miles-content`, `miles-records`, `miles-lessons`. Content is pushed by a job, so no preview indexers are needed. |
-| Microsoft 365 | Microsoft Graph (`msgraph-sdk`) with the app identity, for Planner, SharePoint (selected sites) and the intake mailbox |
+| Microsoft 365 | Microsoft Graph over HTTP (`graph.py`; the `msgraph-sdk` library would double every upload) with the app identity, for Planner, SharePoint (selected sites) and the intake mailbox |
 | Scheduling | Logic App (Consumption): recurrence triggers that call `/api/jobs/*` with its managed identity, whose token the service checks (`service_auth.py`). It holds no mailbox connection and no logic. |
 | Tenants | Azure (resources, managed identities, Miles's two app registrations) and Microsoft 365 (Teams, Planner, Exchange, SharePoint, people) are **separate tenants**; `m365TenantId` names the second. The apps are multi-tenant and consented there; nothing needs a secret (R-24). |
 | Hosting | Azure App Service (Linux) with a system-assigned managed identity. Long turns finish in the background (`background.py`); the Agents SDK keeps its state in Blob Storage (`state.py`), so restarts and a second instance lose nothing (FR-PLT-021). |
@@ -203,7 +203,7 @@ in the Microsoft 365 tenant. Moving the **Microsoft 365 tenant** means all of qu
 
 ```
 agent/                 instructions.md, agent.yaml (Foundry agent definition; miles and miles-fast)
-src/miles_service/     app.py, background.py, state.py, config.py, credentials.py, identity.py,
+src/miles_service/     app.py, background.py, state.py, config.py, credentials.py, graph.py, identity.py,
                        agent_runner.py, guardrails.py, approvals.py, planner.py, intake.py, content_guard.py,
                        cards.py, readiness.py, records.py, redaction.py, tools/,
                        service_auth.py (job and site-grant callers), site_grant.py (its own web app),

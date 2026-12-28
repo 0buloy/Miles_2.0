@@ -7,6 +7,7 @@ that prints like Windows and a `zip` that isn't there (quickstart §0, §2, §4)
 """
 
 import importlib.util
+import itertools
 import json
 import os
 import re
@@ -142,6 +143,22 @@ def test_every_output_the_deploy_reads_is_in_the_template():
     declared = set(re.findall(r"^output (\w+) ", BICEP.read_text(encoding="utf-8"), re.MULTILINE))
     assert used and used <= declared, used - declared
     assert used - BOT_ONLY <= set(OUTPUTS), "the fake deployment above is missing an output"
+
+
+def test_changes_to_the_foundry_account_run_one_at_a_time():
+    """Azure refuses two changes at once on a Foundry account (RequestConflict), so any two
+    resources created under it must have an order."""
+    code = re.sub(r"//.*", "", BICEP.read_text(encoding="utf-8"))
+    bodies = dict(re.findall(r"^resource (\w+) '[^']+' =[^{\n]*\{\n(.*?)^\}", code, re.MULTILINE | re.DOTALL))
+    under = {name for name, body in bodies.items() if re.search(r"^  parent: (foundry|project)\s*$", body, re.MULTILINE)}
+    assert {"project", "guardrails", "chatDeployment", "fastDeployment", "embeddingDeployment"} <= under
+
+    def before(name):
+        direct = {other for other in under - {name} if re.search(rf"\b{other}\b(?=[.,\]])", bodies[name])}
+        return direct.union(*(before(other) for other in direct))
+
+    assert [pair for pair in itertools.combinations(sorted(under), 2)
+            if pair[0] not in before(pair[1]) and pair[1] not in before(pair[0])] == []
 
 
 def test_shell_scripts_keep_lf_in_a_windows_checkout():

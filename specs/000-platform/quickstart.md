@@ -39,8 +39,31 @@ group (`sqlAdminGroupObjectId`) is a group in the **Azure** tenant; add yourself
 environment-specific goes anywhere else** (FR-PLT-017).
 
 The chat model is the one `eval/choose_model.py` picked (§7, R-04). On a first deploy,
-before any evaluation has run, use the newest chat model your region offers and run the
-model choice once the demo data is in.
+before any evaluation has run, use the newest chat model your subscription has quota for
+and run the model choice once the demo data is in.
+
+**Check the region before you deploy.** A subscription can't always use every region or
+model. One with Visual Studio credits, for example, has no quota for the newest models and
+can't raise it, and busy regions may refuse it Azure SQL or App Service (R-04). The first
+command lists the models you have quota for (in thousands of tokens a minute; the template
+asks for 50 each), the second says whether Azure SQL is allowed, and the third is your
+limit for B1 web app plans (0 means pick another region):
+
+```bash
+az cognitiveservices usage list --location <region> --query "[?limit > to_number('0')].{model:name.value, limit:limit}" --output table
+```
+
+```bash
+az rest --url "https://management.azure.com/subscriptions/<subscription ID>/providers/Microsoft.Sql/locations/<region>/capabilities?api-version=2021-11-01" --query "reason || 'Azure SQL is allowed here'"
+```
+
+```bash
+az rest --url "https://management.azure.com/subscriptions/<subscription ID>/providers/Microsoft.Web/locations/<region>/providers/Microsoft.Quota/quotas?api-version=2023-02-01" --query "value[?name=='B1'].properties.limit.value | [0]"
+```
+
+The region must also offer
+[Foundry Agent Service](https://learn.microsoft.com/azure/foundry/agents/concepts/limits-quotas-regions)
+and [semantic ranker](https://learn.microsoft.com/azure/search/search-region-support).
 
 ## 2. Deploy (one run)
 
@@ -162,6 +185,10 @@ export FOUNDRY_PROJECT_ENDPOINT=<foundryProjectEndpoint> FOUNDRY_CHAT_DEPLOYMENT
 python scripts/publish_agent.py          # agent/agent.yaml + agent/instructions.md + contracts/tools/*.json
 FOUNDRY_FAST_DEPLOYMENT=<fastDeploymentName> python scripts/publish_agent.py --fast   # only if fastModelName is set
 ```
+
+The deploy gave the person who ran it the *Azure AI User* role on the Foundry resource,
+which publishing needs. Anyone else who publishes needs it too: being Owner of the
+subscription isn't enough. A new role can take a few minutes to work.
 
 Each run creates a new **agent version**. Put the printed version in `agentVersion` and
 re-run `deploy.sh --infra` so the service pins it; it is also recorded in the evaluation

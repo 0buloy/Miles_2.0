@@ -103,6 +103,16 @@ finding can stop the build.
   Foundry's evaluators and the red team. `eval/choose_model.py` keeps the cheapest model
   per change-impact check that meets every threshold; a missing result is a failure.
   Re-run when a new model reaches the region, and at least each quarter.
+- **Found on the first deploy** (2026-12-28, a Visual Studio subscription with monthly
+  credits):
+  - Such a subscription is on
+    [quota Tier 0 and can't request more](https://learn.microsoft.com/azure/foundry/openai/quotas-limits).
+    No GPT-5 model had any quota, in any region checked. `gpt-4.1-mini` (Azure retires it
+    2027-04-14) and `text-embedding-3-small` did, as Global Standard, and both deployed.
+  - It can't create Azure SQL in Southeast Asia, and its App Service quota is 0 in Japan
+    East. **Korea Central** allows everything Miles needs, so the demo runs there. Moving
+    to a subscription of another type lifts the model limit.
+  - The checks to run before choosing a region are in `quickstart.md` §1.
 - **Day-1 check**: create the Foundry project and deploy the candidates in
   `eval/models.json`; run one structured-output call with tools on each.
 - **Owner**: Project lead. **Fallback**: the next allowed region, or keep the current

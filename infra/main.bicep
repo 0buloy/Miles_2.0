@@ -125,6 +125,9 @@ resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   }
 }
 
+// Azure allows one change at a time on a Foundry account: created side by side, one of them
+// fails with RequestConflict. So everything under it is chained with dependsOn: project,
+// guardrails, chat, fast, embeddings.
 resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
   parent: foundry
   name: 'miles'
@@ -159,6 +162,7 @@ resource guardrails 'Microsoft.CognitiveServices/accounts/raiPolicies@2025-06-01
       { name: 'Protected Material Text', enabled: true, blocking: true, source: 'Completion' }
     ]
   }
+  dependsOn: [project] // one change at a time on the account
 }
 
 resource chatDeployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
@@ -503,6 +507,17 @@ resource webFoundryUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.azureAiUser)
     principalId: web.identity.principalId
     principalType: 'ServicePrincipal'
+  }
+}
+
+// Whoever runs the deploy also publishes the agent (quickstart §5). Being Owner of the
+// subscription isn't enough: it gives no access to the agents inside a Foundry project.
+resource deployerFoundryUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: foundry
+  name: guid(foundry.id, deployer().objectId, roles.azureAiUser)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.azureAiUser)
+    principalId: deployer().objectId
   }
 }
 

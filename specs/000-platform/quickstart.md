@@ -170,12 +170,11 @@ python scripts/db_apply.py --grant <webAppName>   # the web app's identity: db_d
 python scripts/seed.py db/seed/                   # Phoenix, Unicorn, roles, lessons, links (T023)
 ```
 
-To save money the database pauses after an hour unused, so the first connection can take
-about a minute while it wakes up. At first its firewall lets in only Azure. If it refuses
-your computer, `db_apply.py` prints the `az sql server firewall-rule create` command for
-your computer's address: run it, wait a few minutes, and run the script again. When you're
-done, remove the rule (`az sql server firewall-rule delete … --name deploy-computer`, also
-printed). Grant `EXECUTE` too if the queries move into stored procedures.
+At first the database's firewall lets in only Azure. If it refuses your computer,
+`db_apply.py` prints the `az sql server firewall-rule create` command for your computer's
+address: run it, wait a few minutes, and run the script again. When you're done, remove the
+rule (`az sql server firewall-rule delete … --name deploy-computer`, also printed). Grant
+`EXECUTE` too if the queries move into stored procedures.
 
 ## 5. Publish the agent to Foundry
 

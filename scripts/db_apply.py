@@ -66,8 +66,8 @@ def connect(server: str, database: str) -> Any:
         f"Server=tcp:{server},1433;Database={database};Encrypt=yes",
         # The account from `az login`, not one that another tool on this computer is signed in with.
         token_provider=AzureCliCredential(process_timeout=60),
-        # Unused for an hour, the database pauses. It then refuses connections for about a
-        # minute while it wakes up (error 40613), so keep trying for a minute and a half.
+        # While Azure resizes or moves a database, it refuses connections for up to a minute or
+        # so (error 40613), so keep trying for a minute and a half.
         retry_policy=mssql_python.RetryPolicy(max_attempts=10, backoff="fixed", base_delay=10, jitter=False),
     )
 
@@ -89,7 +89,6 @@ def main(argv: list[str] | None = None, env: dict[str, str] | None = None) -> in
             statements += grant_statements(args.grant)
         except ValueError as error:
             parser.error(str(error))
-    print("Connecting (if the database is asleep, waking it takes about a minute) ...", flush=True)
     try:
         conn = connect(server, database)
     except Exception as error:  # the driver's error classes differ between versions

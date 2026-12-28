@@ -76,8 +76,8 @@ def test_a_firewall_refusal_prints_the_commands_that_open_and_close_it(monkeypat
     assert "az sql server firewall-rule delete --resource-group rg-miles --server miles-abc-sql --name deploy-computer" in err
 
 
-def test_it_waits_for_a_sleeping_database_and_signs_in_with_az(monkeypatch):
-    """Paused after an hour unused, the database refuses connections for about a minute."""
+def test_it_waits_for_a_busy_database_and_signs_in_with_az(monkeypatch):
+    """While Azure resizes or moves the database, it refuses connections for up to a minute or so."""
     seen = {}
     monkeypatch.setitem(sys.modules, "mssql_python", SimpleNamespace(
         RetryPolicy=lambda **policy: policy, connect=lambda text, **options: seen.update(options, text=text)))

@@ -195,9 +195,14 @@ finding can stop the build.
 ### R-14 · Azure SQL driver with managed identity [VERIFY]
 - **Default**: `mssql-python` with `Authentication=ActiveDirectoryMSI`.
 - **Fallback**: `pyodbc` + ODBC Driver 18 with an access token from `azure-identity`.
-- **The database pauses** after an hour unused, then refuses connections for about a minute
-  while it wakes up (error 40613). `mssql-python` 1.20 waits that out when `connect()` gets
-  a `RetryPolicy`: `scripts/db_apply.py` uses one, and the service must too.
+- **Size (decided)**: Standard S0, always on, about US$0.53 a day (Korea Central, December
+  2026). Serverless looks cheaper because it pauses when unused, but the first question then
+  waits about a minute (NFR-PLT-01 allows 20 s). And once the intake poll runs every 2
+  minutes it would never pause: at least US$7 a day. If S0 is too slow, S1 has twice the
+  power for twice the price.
+- **Busy moments**: while Azure resizes or moves a database it refuses connections for a
+  short time (error 40613). `mssql-python` 1.20 waits that out when `connect()` gets a
+  `RetryPolicy`: `scripts/db_apply.py` uses one, and the service must too.
 
 ### R-15 · Structured answer plus function calls (decided)
 - The agent definition sets the text format to the JSON schema in
@@ -553,7 +558,7 @@ finding can stop the build.
 | Project filter | a filter string on each search call, built in code | the same `WHERE project_id = @project` as every other query, one identity, one place |
 | Keyword + vector | built in, with a semantic re-ranker | combined in our query (full-text rank and vector distance, merged by reciprocal rank fusion) |
 | Ingestion | chunk, embed, push to an index | chunk, embed, insert rows in the same transaction as the evidence row |
-| Cold start | Search is always on | searches also wait if serverless SQL has paused (review item 2, still open) |
+| Cold start | none: Search and SQL are always on (R-14) | none: SQL is always on (R-14) |
 
 - **Leaning**: B. It removes a service and its cost, keeps client content in one store,
   and keeps the project filter in the same SQL as the rest of the access rules
@@ -564,10 +569,9 @@ finding can stop the build.
   (lessons found), `access` and `injection` (no cross-project results). Choose B if it
   meets every threshold; keep A only if B misses one.
 - **Day-1 checks for B**:
-  1. `VECTOR(1536)` and `VECTOR_DISTANCE` work on the serverless tier in our region.
+  1. `VECTOR(1536)` and `VECTOR_DISTANCE` work on Standard S0 in our region.
   2. Full-text search can be created on the content table in Azure SQL Database.
-  3. A project-filtered hybrid query over the seed data returns in under 1 s warm, and
-     the first query after an auto-pause is timed.
+  3. A project-filtered hybrid query over the seed data returns in under 1 s.
   4. Embeddings with `dimensions = 1536` match as well as 3,072 on the `impact` cases.
 - **If B is chosen**:
   - `db/schema.sql`: `content_chunk` (project, evidence, chunk number, text, embedding);

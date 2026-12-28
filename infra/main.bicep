@@ -230,11 +230,10 @@ resource sqlDb 'Microsoft.Sql/servers/databases@2023-08-01' = {
   parent: sqlServer
   name: 'miles'
   location: location
-  sku: { name: 'GP_S_Gen5_1', tier: 'GeneralPurpose' }
-  properties: {
-    autoPauseDelay: 60
-    minCapacity: json('0.5')
-  }
+  // Always on, at a fixed price. Serverless pauses when unused and then makes the first question wait
+  // about a minute; with the scheduler polling it would never pause, at over 10 times the price (R-14).
+  sku: { name: 'S0', tier: 'Standard' }
+  properties: { maxSizeBytes: 268435456000 } // 250 GB, included in the price
 }
 
 resource sqlAllowAzure 'Microsoft.Sql/servers/firewallRules@2023-08-01' = {

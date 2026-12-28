@@ -104,11 +104,16 @@ with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as f:
 PY
 # Zipped by Python, not zip: Git Bash on Windows has no zip.
 ( cd "$STAGE/app" && python3 -m zipfile -c ../app.zip . )
+# --async: App Service installs the packages (about 5 minutes on B1) but ends any one request
+# after about 4. So az uploads, then polls: it stops here if the build fails or the app doesn't start.
+push_code() {
+  echo "Uploading to $1 (App Service installs the packages, then starts it; allow about 10 minutes) ..."
+  az webapp deploy --resource-group "$RG" --name "$1" --src-path "$STAGE/app.zip" --type zip \
+    --async true --track-status true --output none
+}
 # One package, two apps: the Miles service, and the site-grant service with its own identity.
-az webapp deploy --resource-group "$RG" --name "$WEB_APP" --src-path "$STAGE/app.zip" --type zip --output none
-if [ -n "$SITE_GRANT_APP" ]; then
-  az webapp deploy --resource-group "$RG" --name "$SITE_GRANT_APP" --src-path "$STAGE/app.zip" --type zip --output none
-fi
+push_code "$WEB_APP"
+if [ -n "$SITE_GRANT_APP" ]; then push_code "$SITE_GRANT_APP"; fi
 
 SQL_SERVER="$(out sqlServerName)"
 FAST="$(out fastDeploymentName)"

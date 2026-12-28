@@ -195,6 +195,9 @@ finding can stop the build.
 ### R-14 · Azure SQL driver with managed identity [VERIFY]
 - **Default**: `mssql-python` with `Authentication=ActiveDirectoryMSI`.
 - **Fallback**: `pyodbc` + ODBC Driver 18 with an access token from `azure-identity`.
+- **The database pauses** after an hour unused, then refuses connections for about a minute
+  while it wakes up (error 40613). `mssql-python` 1.20 waits that out when `connect()` gets
+  a `RetryPolicy`: `scripts/db_apply.py` uses one, and the service must too.
 
 ### R-15 · Structured answer plus function calls (decided)
 - The agent definition sets the text format to the JSON schema in

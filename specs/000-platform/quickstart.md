@@ -91,7 +91,8 @@ One run does all of this, and running it again is safe:
    secret (FR-PLT-014).
 3. **Federated credentials**: each app trusts its managed identity, so Teams, Graph and
    the site grant work without a secret (R-18); it warns if an app has a secret.
-4. **The code**, to both web apps.
+4. **The code**, to both web apps. App Service installs the Python packages itself, about
+   5 minutes per app on B1, and the script waits until each app has started.
 5. **What to do next**, printed at the end: two consent links and the Exchange commands
    for §3.1 and §3.2, with Miles's app ID and your mailbox filled in, then the database
    and agent commands for §4 and §5 with your server, web app and project filled in.
@@ -169,11 +170,12 @@ python scripts/db_apply.py --grant <webAppName>   # the web app's identity: db_d
 python scripts/seed.py db/seed/                   # Phoenix, Unicorn, roles, lessons, links (T023)
 ```
 
-At first the database's firewall lets in only Azure. If it refuses your computer,
-`db_apply.py` prints the `az sql server firewall-rule create` command for your computer's
-address: run it, wait a few minutes, and run the script again. When you're done, remove the
-rule (`az sql server firewall-rule delete … --name deploy-computer`, also printed). Grant
-`EXECUTE` too if the queries move into stored procedures.
+To save money the database pauses after an hour unused, so the first connection can take
+about a minute while it wakes up. At first its firewall lets in only Azure. If it refuses
+your computer, `db_apply.py` prints the `az sql server firewall-rule create` command for
+your computer's address: run it, wait a few minutes, and run the script again. When you're
+done, remove the rule (`az sql server firewall-rule delete … --name deploy-computer`, also
+printed). Grant `EXECUTE` too if the queries move into stored procedures.
 
 ## 5. Publish the agent to Foundry
 

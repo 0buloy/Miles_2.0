@@ -140,7 +140,7 @@ def create_app() -> web.Application:
     app.router.add_post("/api/messages", messages)
     app.router.add_post("/api/jobs/{name}", run_job)
     app.router.add_get(setup_pages.PATH, setup_pages.consented)  # after the admin-consent links
-    app["agent_configuration"] = CONNECTIONS.get_default_connection_configuration()
+    app["agent_configuration"] = SDK_CONFIG  # the token check on /api/messages: only tokens for the bot app
     app["agent_app"] = AGENT_APP
     app["adapter"] = ADAPTER
     return app

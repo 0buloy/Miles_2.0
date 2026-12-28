@@ -56,9 +56,11 @@ def publish(defn: dict) -> str:
     from azure.ai.projects.models import (
         FunctionTool, PromptAgentDefinition, PromptAgentDefinitionTextOptions, TextResponseFormatJsonSchema,
     )
-    from azure.identity import DefaultAzureCredential
+    from azure.identity import AzureCliCredential
 
-    client = AIProjectClient(endpoint=os.environ["FOUNDRY_PROJECT_ENDPOINT"], credential=DefaultAzureCredential())
+    # The account from `az login`, not one that another tool on this computer is signed in with.
+    client = AIProjectClient(endpoint=os.environ["FOUNDRY_PROJECT_ENDPOINT"],
+                             credential=AzureCliCredential(process_timeout=60))
     definition = PromptAgentDefinition(
         model=defn["model"],
         instructions=defn["instructions"],

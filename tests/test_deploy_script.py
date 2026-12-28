@@ -129,6 +129,15 @@ def test_the_code_is_zipped_without_zip(deployed):
     assert requirements == "\n".join(deps) + "\n"  # LF only, one dependency per line
 
 
+def test_the_upload_does_not_wait_on_one_long_request(deployed):
+    """Installing the packages takes longer than App Service lets one request last (504), so
+    az uploads and then polls until the app has started."""
+    deploys = [c for c in deployed[1] if c[:2] == ["webapp", "deploy"]]
+    assert deploys
+    for call in deploys:
+        assert (call[call.index("--async") + 1], call[call.index("--track-status") + 1]) == ("true", "true")
+
+
 def test_it_ends_with_the_database_and_agent_commands_filled_in(deployed):
     out = deployed[0].stdout
     assert ("export MILES_SQL_SERVER=miles-abc-sql.database.windows.net MILES_SQL_DATABASE=miles "

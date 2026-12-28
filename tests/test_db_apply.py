@@ -1,7 +1,9 @@
 """scripts/db_apply.py: the database steps of quickstart §4 (schema, grant, firewall help)."""
 
 import importlib.util
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -72,6 +74,19 @@ def test_a_firewall_refusal_prints_the_commands_that_open_and_close_it(monkeypat
     assert ("az sql server firewall-rule create --resource-group rg-miles --server miles-abc-sql "
             "--name deploy-computer --start-ip-address 203.0.113.7 --end-ip-address 203.0.113.7") in err
     assert "az sql server firewall-rule delete --resource-group rg-miles --server miles-abc-sql --name deploy-computer" in err
+
+
+def test_it_waits_for_a_sleeping_database_and_signs_in_with_az(monkeypatch):
+    """Paused after an hour unused, the database refuses connections for about a minute."""
+    seen = {}
+    monkeypatch.setitem(sys.modules, "mssql_python", SimpleNamespace(
+        RetryPolicy=lambda **policy: policy, connect=lambda text, **options: seen.update(options, text=text)))
+    db_apply.connect("miles-abc-sql.database.windows.net", "miles")
+    policy = seen["retry_policy"]
+    assert (policy["max_attempts"] - 1) * policy["base_delay"] >= 60
+    assert policy["backoff"] == "fixed" and policy["jitter"] is False  # so the waits add up to that
+    assert type(seen["token_provider"]).__name__ == "AzureCliCredential"
+    assert "Encrypt=yes" in seen["text"] and "Authentication=" not in seen["text"]
 
 
 def test_other_connection_errors_are_not_hidden(monkeypatch):

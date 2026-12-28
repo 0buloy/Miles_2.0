@@ -92,8 +92,9 @@ One run does all of this, and running it again is safe:
 3. **Federated credentials**: each app trusts its managed identity, so Teams, Graph and
    the site grant work without a secret (R-18); it warns if an app has a secret.
 4. **The code**, to both web apps. App Service installs the Python packages itself, about
-   5 minutes per app on B1, and the script waits until each app has started.
-5. **What to do next**, printed at the end: two consent links and the Exchange commands
+   3 minutes per app on B1, and the script waits until each app has started. The first
+   deploy can take longer. `https://<app>.azurewebsites.net/healthz` shows which version runs.
+5. **What to do next**, printed at the end: two consent links and the Exchange command
    for §3.1 and §3.2, with Miles's app ID and your mailbox filled in, then the database
    and agent commands for §4 and §5 with your server, web app and project filled in.
 

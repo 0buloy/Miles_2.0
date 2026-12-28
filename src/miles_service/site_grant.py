@@ -43,7 +43,7 @@ from urllib.parse import quote
 
 from aiohttp import web
 
-from . import service_auth
+from . import health, service_auth
 from .config import ConfigError
 from .graph import GRAPH, Graph, HttpGraph
 
@@ -261,10 +261,6 @@ async def handle_grant(request: web.Request) -> web.Response:
     return web.json_response(result.body, status=result.status)
 
 
-async def health(_: web.Request) -> web.Response:
-    return web.Response(text="ok")
-
-
 def create_app(settings: SiteGrantSettings | None = None, graph: Graph | None = None,
                resolve_key: service_auth.KeyResolver | None = None) -> web.Application:
     settings = settings or SiteGrantSettings.from_env()
@@ -277,7 +273,7 @@ def create_app(settings: SiteGrantSettings | None = None, graph: Graph | None = 
     app[GRAPH_KEY] = graph
     app[KEYS_KEY] = resolve_key or service_auth.jwks_resolver(settings.azure_tenant_id)
     app.router.add_post("/api/grant", handle_grant)
-    app.router.add_get("/healthz", health)
+    app.router.add_get(health.PATH, health.health)
 
     async def close_graph(app: web.Application) -> None:
         close = getattr(app[GRAPH_KEY], "close", None)

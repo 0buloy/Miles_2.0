@@ -17,7 +17,7 @@ from microsoft_agents.authentication.msal import MsalConnectionManager
 from microsoft_agents.hosting.aiohttp import CloudAdapter, jwt_authorization_decorator, start_agent_process
 from microsoft_agents.hosting.core import AgentApplication, ApplicationOptions, TurnContext, TurnState
 
-from . import approvals, identity, jobs, service_auth, setup_pages, telemetry
+from . import approvals, health, identity, jobs, service_auth, setup_pages, telemetry
 from .background import BackgroundReplies, SqlTurnLog
 from .config import Settings
 from .state import make_storage
@@ -140,6 +140,7 @@ def create_app() -> web.Application:
     app.router.add_post("/api/messages", messages)
     app.router.add_post("/api/jobs/{name}", run_job)
     app.router.add_get(setup_pages.PATH, setup_pages.consented)  # after the admin-consent links
+    app.router.add_get(health.PATH, health.health)
     app["agent_configuration"] = SDK_CONFIG  # the token check on /api/messages: only tokens for the bot app
     app["agent_app"] = AGENT_APP
     app["adapter"] = ADAPTER

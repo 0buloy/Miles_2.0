@@ -60,6 +60,16 @@ elif args[:3] == ["deployment", "group", "create"]:
 elif args[:2] == ["webapp", "deploy"]:
     name = args[args.index("--name") + 1]
     shutil.copy(args[args.index("--src-path") + 1], os.path.join(log, name + ".zip"))
+    sys.exit(int(os.environ.get("FAKE_AZ_GIVES_UP", "0")))
+'''
+
+# The app at https://<name>.azurewebsites.net/healthz: the uploaded version, or an old one.
+FAKE_CURL = r'''
+import os, sys, zipfile
+name = sys.argv[-1].split("//")[1].split(".")[0]
+with zipfile.ZipFile(os.path.join(os.environ["FAKE_AZ_LOG"], name + ".zip")) as package:
+    uploaded = package.read("build.txt").decode("utf-8").strip()
+print("ok " + os.environ.get("FAKE_RUNNING", uploaded))
 '''
 
 WINDOWS_PYTHON = """#!/usr/bin/env bash
@@ -79,7 +89,7 @@ def _script(path: Path, text: str) -> None:
     path.chmod(0o755)
 
 
-def run_deploy(tmp_path):
+def run_deploy(tmp_path, outputs=None, expect=0, **settings):
     """Runs deploy.sh the way Git Bash on Windows would; returns (result, az calls, log dir)."""
     if not shutil.which("bash") or not shutil.which("git") or not shutil.which("sed"):
         pytest.skip("needs bash, git and sed")
@@ -89,6 +99,8 @@ def run_deploy(tmp_path):
     _script(bin_dir / "az", f"#!{sys.executable}\n{FAKE_AZ}")
     _script(bin_dir / "python3", WINDOWS_PYTHON.format(python=sys.executable))
     _script(bin_dir / "zip", NO_ZIP)
+    _script(bin_dir / "curl", f"#!{sys.executable}\n{FAKE_CURL}")
+    _script(bin_dir / "sleep", "#!/usr/bin/env bash\n")
     params = tmp_path / "main.parameters.json"
     params.write_text(json.dumps({
         "metadata": {"subscriptionId": "sub-id", "resourceGroup": "rg-miles"},
@@ -96,10 +108,10 @@ def run_deploy(tmp_path):
                        "botAppId": {"value": ""}},
     }), encoding="utf-8")
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "SKIP_APP_SETUP": "1",
-           "FAKE_AZ_LOG": str(log), "FAKE_AZ_OUTPUTS": json.dumps(OUTPUTS)}
+           "FAKE_AZ_LOG": str(log), "FAKE_AZ_OUTPUTS": json.dumps({**OUTPUTS, **(outputs or {})}), **settings}
     result = subprocess.run(["bash", str(DEPLOY), str(params)], cwd=ROOT, env=env,
                             capture_output=True, text=True, timeout=120)
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == expect, result.stderr
     calls = [json.loads(line) for line in (log / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
     return result, calls, log
 
@@ -140,6 +152,24 @@ def test_the_upload_does_not_wait_on_one_long_request(deployed):
     assert deploys
     for call in deploys:
         assert (call[call.index("--async") + 1], call[call.index("--track-status") + 1]) == ("true", "true")
+
+
+def uploads(calls):
+    return [c[c.index("--name") + 1] for c in calls if c[:2] == ["webapp", "deploy"]]
+
+
+def test_a_late_start_is_not_a_failed_deploy(tmp_path):
+    """az gives up on an app that starts late; the deploy goes on once the app runs the new version."""
+    result, calls, _ = run_deploy(tmp_path, {"siteGrantWebAppName": "miles-abc-sitegrant"}, FAKE_AZ_GIVES_UP="1")
+    assert uploads(calls) == ["miles-abc-app", "miles-abc-sitegrant"]
+    assert result.stdout.count("It does, so the deploy goes on.") == 2 and "Done. Next:" in result.stdout
+
+
+def test_it_stops_when_the_new_version_does_not_run(tmp_path):
+    result, calls, _ = run_deploy(tmp_path, {"siteGrantWebAppName": "miles-abc-sitegrant"}, expect=1,
+                                  FAKE_AZ_GIVES_UP="1", FAKE_RUNNING="last-weeks-version")
+    assert uploads(calls) == ["miles-abc-app"]
+    assert "az webapp log startup show --resource-group rg-miles --name miles-abc-app" in result.stderr
 
 
 def test_it_ends_with_the_database_and_agent_commands_filled_in(deployed):

@@ -102,14 +102,29 @@ deps = tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]
 with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as f:
     f.write("\n".join(deps) + "\n")
 PY
+# Each app answers GET /healthz with this version once the new code runs.
+VERSION="$(git -C "$ROOT" describe --always --dirty --exclude '*')-$(date -u +%Y%m%d%H%M%S)"
+echo "$VERSION" > "$STAGE/app/build.txt"
 # Zipped by Python, not zip: Git Bash on Windows has no zip.
 ( cd "$STAGE/app" && python3 -m zipfile -c ../app.zip . )
-# --async: App Service installs the packages (about 5 minutes on B1) but ends any one request
-# after about 4. So az uploads, then polls: it stops here if the build fails or the app doesn't start.
+# --async: installing the packages can take longer than the 4 minutes App Service gives one request.
+# So az uploads, then watches until the app has started.
 push_code() {
-  echo "Uploading to $1 (App Service installs the packages, then starts it; allow about 10 minutes) ..."
-  az webapp deploy --resource-group "$RG" --name "$1" --src-path "$STAGE/app.zip" --type zip \
-    --async true --track-status true --output none
+  echo "Uploading $VERSION to $1 (App Service installs the packages, then starts it; allow about 5 minutes) ..."
+  if az webapp deploy --resource-group "$RG" --name "$1" --src-path "$STAGE/app.zip" --type zip \
+    --async true --track-status true --output none; then return; fi
+  # az also gives up on an app that starts late, as a new one can: App Service holds an app back
+  # for a while when it crashed before it had any code. So ask the app itself.
+  echo "az reported a problem. Asking $1 itself whether it runs $VERSION (up to 5 minutes) ..."
+  for _ in $(seq 30); do
+    if [ "$(curl --silent --max-time 10 "https://$1.azurewebsites.net/healthz")" = "ok $VERSION" ]; then
+      echo "It does, so the deploy goes on."
+      return
+    fi
+    sleep 10
+  done
+  echo "It doesn't. See why: az webapp log startup show --resource-group $RG --name $1" >&2
+  return 1
 }
 # One package, two apps: the Miles service, and the site-grant service with its own identity.
 push_code "$WEB_APP"

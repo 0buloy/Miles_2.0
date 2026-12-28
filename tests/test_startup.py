@@ -59,13 +59,13 @@ def unpacked(tmp_path_factory):
     return folder
 
 
-def status(url, method="GET", token=None):
+def answer(url, method="GET", token=None):
     request = urllib.request.Request(url, method=method, headers={"Authorization": f"Bearer {token}"} if token else {})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
-            return response.status
-    except urllib.error.HTTPError as answer:
-        return answer.code
+            return response.status, response.read().decode("utf-8")
+    except urllib.error.HTTPError as refusal:
+        return refusal.code, ""
 
 
 @pytest.mark.parametrize(("module", "requests"), [
@@ -75,7 +75,7 @@ def status(url, method="GET", token=None):
         (("/api/messages", "POST", "not-a-token"), 401),
         (("/api/jobs/digest", "POST"), 401),
     ]),
-    ("miles_service.site_grant", [(("/healthz",), 200), (("/api/grant", "POST"), 401)]),
+    ("miles_service.site_grant", [(("/api/grant", "POST"), 401)]),
 ])
 def test_the_package_starts_and_refuses_callers_without_a_token(unpacked, tmp_path, module, requests):
     with socket.socket() as free:
@@ -89,12 +89,14 @@ def test_the_package_starts_and_refuses_callers_without_a_token(unpacked, tmp_pa
         for _ in range(240):
             assert app.poll() is None, log.read_text(encoding="utf-8")[-2000:]
             try:
-                status(f"http://127.0.0.1:{port}/")
+                answer(f"http://127.0.0.1:{port}/")
                 break
             except OSError:
                 time.sleep(0.25)
         base = f"http://127.0.0.1:{port}"
-        assert [status(base + path, *rest) for (path, *rest), _ in requests] == [expected for _, expected in requests]
+        assert [answer(base + path, *rest)[0] for (path, *rest), _ in requests] == [expected for _, expected in requests]
+        version = (unpacked / "build.txt").read_text(encoding="utf-8").strip()
+        assert answer(base + "/healthz") == (200, f"ok {version}")  # deploy.sh waits for this
     finally:
         app.terminate()
         app.wait(20)

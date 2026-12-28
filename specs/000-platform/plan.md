@@ -89,7 +89,7 @@ in with a federated credential that trusts its managed identity.
 
 | Step | Label | What happens |
 |---|---|---|
-| 1 | [Code] | Verify the activity (Agents SDK). From here the turn runs through `background.py`: answered within 3 s or acknowledged and finished later (see *Long turns*). Build `Caller(user_oid, tenant_id)` from `activity.from_property.aad_object_id`; reject other tenants. |
+| 1 | [Code] | Verify the activity: the Agents SDK checks the token's signature and that it is for the bot, and `app.py` that Bot Service issued it (R-24). From here the turn runs through `background.py`: answered within 3 s or acknowledged and finished later (see *Long turns*). Build `Caller(user_oid, tenant_id)` from `activity.from_property.aad_object_id`; reject other tenants. |
 | 2 | [Code] | Resolve the project: channel → `project.channel_id`; chat → caller's projects; none or ambiguous → `project_picker` card. |
 | 3 | [Code] | Load roles; no role → "I don't have any projects for you" and stop. |
 | 4 | [Code] | Screen the user's text, and untrusted items without a stored verdict, with Prompt Shields (FR-PLT-018; emails and documents were screened when they arrived). A flagged user message stops here with a coded answer. Build the model input: the user's text, plus a **context block** (caller display name, role, project, surface, flagged sources) that is *descriptive only*. Untrusted content goes in `<untrusted_content>` blocks. |
@@ -115,8 +115,8 @@ task (`background.py`):
    after 5 minutes and marks them Interrupted.
 
 The Agents SDK's own state is in Blob Storage (managed identity, no keys); Miles's state
-(conversation references, response chains, turns) is in SQL. B1 has no always-on, so the
-first message after an idle period also starts the app: the 3-second rule covers that too.
+(conversation references, response chains, turns) is in SQL. App Service's *Always On* keeps
+both web apps loaded, on B1 too: starting one takes minutes, far longer than Teams waits.
 
 ## Microsoft Graph and Teams permissions (least privilege)
 

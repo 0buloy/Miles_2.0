@@ -87,7 +87,7 @@ Architecture, permissions and constraints: [specs/000-platform/plan.md](specs/00
 | `eval/` | 74 evaluation cases, 30 checks, thresholds, harness, Foundry evaluators and red team, model choice |
 | `appPackage/` | Teams app manifest (placeholders, built by `scripts/build_app_package.py`) |
 | `infra/` | Bicep for one resource group, parameters example, `deploy.sh` |
-| `scripts/` | Traceability check, agent publish, DB apply, seed, app package build |
+| `scripts/` | App registrations, intake mailbox, Teams app build and upload, agent publish, DB apply, seed, traceability check |
 | `tests/` | Unit tests for the deterministic core |
 
 ## Working with the specs (Spec Kit)
@@ -133,7 +133,7 @@ pytest
 
 Follow [specs/000-platform/quickstart.md](specs/000-platform/quickstart.md): parameters →
 `infra/deploy.sh` (one run; it also creates Miles's app registrations) → Microsoft 365
-setup (two consent links and the intake mailbox) → database and seed → publish the agent →
+setup (two consent links, the intake mailbox and the Teams app) → database and seed → publish the agent →
 smoke test → evaluate. Moving to another subscription or tenant is at the end of the same
 file.
 
@@ -144,5 +144,5 @@ readiness, redaction, proposal validation, cards, the Agent Framework loop with 
 gate, Prompt Shields handling, model choice, background replies for long turns, the
 Planner scope guard) are written and tested. The
 integrations (Graph, SQL, Search, approvals apply) are stubs; `specs/*/tasks.md` lists the
-work. Day-1 checks that could change the design are the **[VERIFY]** items in
+work. In Teams, Miles so far answers whether it is connected. Day-1 checks that could change the design are the **[VERIFY]** items in
 [research.md](specs/000-platform/research.md).

@@ -120,8 +120,8 @@ finding can stop the build.
   model. Only the parameter file changes (FR-PLT-017).
 
 ### R-05 · Teams custom app approval [VERIFY]
-- **Day-1 check**: upload `appPackage/` to the demo tenant (org catalogue or custom app
-  upload for the demo users).
+- **Day-1 check**: upload the package to the demo tenant with
+  `scripts/upload_teams_app.ps1` (the tenant's own app catalogue; quickstart §3.5).
 - **Owner**: Project lead with the tenant's Teams admin. **Fallback**: custom-app upload
   limited to the demo users through an app setup policy.
 
@@ -469,6 +469,15 @@ finding can stop the build.
     every incoming activity. Miles drops every Teams turn from a tenant other than the
     Microsoft 365 tenant before any handler runs (`app.py`, CHK-01), because anyone could
     upload a multi-tenant app to their own Teams.
+  - *Who sent a message*: the Agents SDK (1.11) checks that a token is signed and meant for
+    the bot, but by default not who issued it, nor where the reply goes. Any tenant can get
+    a genuine Entra token for a multi-tenant app, so anyone could post a made-up message in
+    the name of anyone in our Microsoft 365 tenant, and have the reply, with the bot's own
+    token, sent to their server. Found and proven with a test on 2026-12-28, before Miles
+    answered anybody. Now `app.py` accepts only tokens from Bot Service's issuer
+    (`https://api.botframework.com`), as Microsoft requires, and the SDK's address check is
+    on, so replies go only to Microsoft (CHK-01, `tests/test_teams.py`). The SDK's own
+    issuer setting isn't enough: it always trusts the tenant other bots sign in to.
   - *Site grant*: the first design was a Logic App, but a Logic App's managed identity
     only gets tokens from its own tenant, and Logic Apps has no documented way to do the
     token exchange (community reports say it can't). It is now a small web app on the same
@@ -496,9 +505,10 @@ finding can stop the build.
      FR-PLT-014. Kept as the fallback.
 - **Day-1 checks** (time-box: 2 hours):
   1. `deploy.sh` creates both apps as multi-tenant; both consent links land on the
-     "Done" page.
+     "Done" page. **Passed** 2026-12-28.
   2. From the web app, list a project plan's tasks with a Graph token from the Microsoft
-     365 tenant (CHK-05).
+     365 tenant (CHK-05). Until there is a plan, Miles's first reply asks Graph for one
+     group, which proves the token.
   3. Upload the Teams app in the Microsoft 365 tenant; message Miles and get a reply, and
      receive a proactive card (CHK-07).
   4. A scheduler job runs (CHK-10), and the site-grant service grants a new team's site
@@ -515,6 +525,7 @@ finding can stop the build.
 - **Owner**: Solution architect, with the admins of both tenants.
 - **Sources**: [Agent tenancy in Teams](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/agent-tenancy);
   [Choose an agent registration type](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/choose-agent-registration-type);
+  [Verify the token of a bot message](https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication#connector-to-bot);
   [Configure authentication in your agent](https://learn.microsoft.com/en-us/microsoft-365/agents-sdk/configure-authentication-msal);
   [Managed identities as federated credentials, GA](https://devblogs.microsoft.com/identity/access-cloud-resources-across-tenants-without-secrets-ga/);
   [Managed identity as a federated credential, guide](https://github.com/Azure-Samples/managed-identity/blob/main/ms-identity-aspnet-mi-as-fic/guide-and-snippets.md);

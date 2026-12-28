@@ -55,7 +55,7 @@ SQL, tools & access), **Test** (data & testing), **Lead**.
 - [ ] T037 Planner guard: load `PlanScope` from SQL for each job and `apply()` run; pass `PlanGuard` to `PlannerClient` and `WorkspaceClient`; alert on `planner_scope_denied` in Application Insights (`planner.py`, `workspace.py`) → FR-PLT-022. **Data**
 - [ ] T038 [P] Screen on arrival: `guardrails.screen_document()` in intake, ingestion (new and changed files) and kickoff staging; store the verdict; pass `prescreened` in every turn (`intake.py`, `ingest.py`, `app.py`) → FR-PLT-018. **Data**
 - [ ] T039 Security sign-off for the tenant-wide Planner permission (R-22): IT security accepts the guard and monitoring, or the delegated fallback is chosen; the Microsoft 365 admin sends Microsoft Graph activity logs to a workspace (across tenants: R-22 item 3). **Lead**
-- [ ] T040 Two tenants (R-24): one `deploy.sh` run creates both app registrations in the Azure tenant and the site-grant service; consent and the Exchange RBAC scope in the Microsoft 365 tenant (quickstart §3.1, §3.2); R-24 day-1 checks 1–4; Teams turns from other tenants are dropped (`app.py`) → FR-PLT-001, FR-PLT-014, FR-PLT-017. **Lead**
+- [ ] T040 Two tenants (R-24): one `deploy.sh` run creates both app registrations in the Azure tenant and the site-grant service; consent and the Exchange RBAC scope in the Microsoft 365 tenant (quickstart §3.1, §3.2); R-24 day-1 checks 1–4; Teams turns from other tenants are dropped, and messages Bot Service didn't issue a token for are refused (`app.py`) → FR-PLT-001, FR-PLT-014, FR-PLT-017. **Lead**
 
 ## Dependencies
 

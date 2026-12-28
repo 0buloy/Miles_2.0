@@ -17,8 +17,9 @@ admin of the Microsoft 365 tenant; everything else is done from the Azure tenant
   *Application Developer* role), and the Azure CLI (`az`), Bicep (`az bicep install`) and
   Python 3.12 or later.
 - In the Microsoft 365 tenant: a Global Administrator or Privileged Role Administrator
-  for one consent click per app, an Exchange admin for the intake mailbox (with PowerShell
-  7 and `Install-PSResource ExchangeOnlineManagement`), and a Teams admin for the app upload.
+  for one consent click per app, an Exchange admin for the intake mailbox, and a Teams admin
+  for the app upload. The last two need PowerShell 7 and, once,
+  `Install-PSResource ExchangeOnlineManagement, MicrosoftTeams`.
 - Answers to R-04 (region, models) in `research.md`.
 - The scripts' packages, once, from the repository folder: `python -m venv .venv`, activate
   it (`source .venv/bin/activate`; in Git Bash `source .venv/Scripts/activate`), then
@@ -94,9 +95,10 @@ One run does all of this, and running it again is safe:
 4. **The code**, to both web apps. App Service installs the Python packages itself, about
    3 minutes per app on B1, and the script waits until each app has started. The first
    deploy can take longer. `https://<app>.azurewebsites.net/healthz` shows which version runs.
-5. **What to do next**, printed at the end: two consent links and the Exchange command
-   for §3.1 and §3.2, with Miles's app ID and your mailbox filled in, then the database
-   and agent commands for §4 and §5 with your server, web app and project filled in.
+5. **What to do next**, printed at the end: two consent links, the Exchange command and the
+   Teams app commands for §3.1, §3.2 and §3.5, with Miles's app ID and your mailbox filled
+   in, then the database and agent commands for §4 and §5 with your server, web app and
+   project filled in.
 
 ## 3. Microsoft 365 setup (Microsoft 365)
 
@@ -126,12 +128,15 @@ One run does all of this, and running it again is safe:
    `deploy.sh`. Miles creates one private team per project at kickoff (`002`). Check the
    tenant's group naming policy, creation restrictions and expiry policy with the admin
    (R-17); the team alias prefix is `teamAliasPrefix` (`proj-`).
-5. **Teams app** (Teams admin): build the package with
-   `python scripts/build_app_package.py` (the bot ID is `botAppId`) and upload it to the
-   Microsoft 365 tenant's app catalog (R-05). Allow it in the Teams admin centre so Miles
-   can install it in each new project team with its RSC permission. For the demo,
-   Phoenix's team and plan are created by `seed.py`; Unicorn is created live by the
-   kickoff.
+5. **Teams app** (Teams admin): run the two commands the deploy printed.
+   `scripts/build_app_package.py` builds the package, and `scripts/upload_teams_app.ps1`
+   adds it to the tenant's own Teams apps (R-05) and prints a link. Whoever wants to use
+   Miles opens the link and clicks *Add*. Teams can take a few hours to show a new app to
+   everyone. Say *hi* to Miles: it answers whether Teams, Azure and Microsoft 365 work
+   together (R-24). After a change to the manifest, raise its `version` and run both again.
+   Allow the app in the Teams admin centre so Miles can install it in each new project team
+   with its RSC permission. For the demo, Phoenix's team and plan are created by `seed.py`;
+   Unicorn is created live by the kickoff.
 6. **Private channels (optional).** Leave `allowPrivateChannels` false until the private
    channel checks in R-17 pass. Then set it to true, re-run `deploy.sh` (it adds one
    permission to *Miles*) and open the *Miles* consent link again; the kickoff form then

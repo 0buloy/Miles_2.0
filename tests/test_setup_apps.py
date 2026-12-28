@@ -212,6 +212,13 @@ def test_the_mailbox_command_is_for_miles_and_the_intake_mailbox(tmp_path):
     assert "-AppId grant-1" not in printed  # the site-grant app gets no mail access
 
 
+def test_the_teams_app_commands_are_filled_in(tmp_path):
+    az = FakeAz(existing_apps={"bot-1", "grant-1"})
+    _, printed = run_finish(az, params_file(tmp_path, m365TenantId=M365, botAppId="bot-1", siteGrantAppId="grant-1"))
+    assert f"build_app_package.py --bot-id bot-1 --hostname {HOST}\n" in printed
+    assert printed.endswith(f"upload_teams_app.ps1 -TenantId {M365}")
+
+
 def test_federated_credentials_are_repointed_after_a_move_and_left_alone_otherwise(tmp_path):
     issuer = f"https://login.microsoftonline.com/{AZURE}/v2.0"
     az = FakeAz(existing_apps={"bot-1", "grant-1"}, fics={

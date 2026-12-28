@@ -4,12 +4,16 @@
 is committed (FR-PLT-017). Build the zip with:
 
 ```bash
-python scripts/build_app_package.py --teams-app-id <new GUID> --bot-id <bot app id> \
-    --hostname <web app host name>       # writes appPackage/build/miles.zip
+python scripts/build_app_package.py --bot-id <bot app id> --hostname <web app host name>
 ```
 
-Upload the zip in Teams (or the Teams admin center), install it in each project team, and
-consent to the resource-specific permission `ChannelMessage.Read.Group`: it lets Miles read
+```bash
+pwsh scripts/upload_teams_app.ps1 -TenantId <Microsoft 365 tenant ID>
+```
+
+The second command adds the zip (`appPackage/build/miles.zip`) to the tenant's own Teams
+apps, or updates it there: raise `version` in `manifest.json` first. The deploy prints both
+with your values filled in. Then install Miles in each project team and consent to the resource-specific permission `ChannelMessage.Read.Group`: it lets Miles read
 the messages of the teams it is installed in, and only those (FR-PLT-011, R-05).
 
 `color.png` (192×192) and `outline.png` (32×32, white on transparent) are placeholders;

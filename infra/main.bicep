@@ -68,7 +68,7 @@ param botAppId string = ''
 @description('App registration (client) ID of the site-grant service, in the Azure tenant. scripts/setup_apps.py creates it and fills this in. No client secret: it trusts the site-grant managed identity below.')
 param siteGrantAppId string = ''
 
-@description('App Service plan SKU. B1 is enough for the demo; use P0v3 for always-on in production.')
+@description('App Service plan SKU. B1 is enough for the demo; use P0v3 in production.')
 param appServiceSku string = 'B1'
 
 var suffix = uniqueString(resourceGroup().id)
@@ -317,7 +317,7 @@ resource web 'Microsoft.Web/sites@2024-04-01' = {
     httpsOnly: true
     siteConfig: {
       linuxFxVersion: 'PYTHON|3.12'
-      alwaysOn: appServiceSku != 'B1' && appServiceSku != 'F1'
+      alwaysOn: appServiceSku != 'F1'  // else App Service unloads it after 20 quiet minutes
       ftpsState: 'Disabled'
       minTlsVersion: '1.2'
       appCommandLine: 'python -m miles_service.app'
@@ -458,7 +458,7 @@ resource siteGrantWeb 'Microsoft.Web/sites@2024-04-01' = if (hasSiteGrant) {
     httpsOnly: true
     siteConfig: {
       linuxFxVersion: 'PYTHON|3.12'
-      alwaysOn: appServiceSku != 'B1' && appServiceSku != 'F1'
+      alwaysOn: appServiceSku != 'F1'  // else App Service unloads it after 20 quiet minutes
       ftpsState: 'Disabled'
       minTlsVersion: '1.2'
       appCommandLine: 'python -m miles_service.site_grant'

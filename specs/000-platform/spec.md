@@ -160,8 +160,9 @@ a model name. A model is used only after it passes the same evaluation as the cu
 
 - **FR-PLT-001**: The service MUST take the caller's identity from the verified Teams
   activity (Entra object ID and tenant ID) and MUST NOT take it from message text,
-  content or model output. It MUST ignore every activity from a tenant other than the
-  Microsoft 365 tenant it is set up for.
+  content or model output. An activity is verified only if Azure Bot Service issued its
+  token, for Miles's bot. The service MUST ignore every activity from a tenant other than
+  the Microsoft 365 tenant it is set up for.
 - **FR-PLT-002**: Roles MUST come from `ProjectRole` (PM, DeputyPM, Member) only; there
   are no organisation-wide roles. A caller with no role gets no project data. Guests and agent admins have no
   approval rights unless they hold a project role.

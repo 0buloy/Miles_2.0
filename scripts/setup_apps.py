@@ -304,6 +304,10 @@ def cmd_finish(az: Az, params_path: Path, bot_identity: str, site_grant_identity
         mailbox = str(param(params, "intakeMailbox") or "<intake mailbox>")
         out("2. An Exchange admin then runs, in PowerShell 7 (quickstart, section 3.2):")
         out(f"   {mailbox_command(m365, bot_app, mailbox, miles_name)}")
+        if web_host:
+            out("3. A Teams admin then adds Miles to Teams (quickstart, section 3.5):")
+            out(f"   python scripts/build_app_package.py --bot-id {bot_app} --hostname {web_host}")
+            out(f"   pwsh scripts/upload_teams_app.ps1 -TenantId {m365}")
     return clean
 
 

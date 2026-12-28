@@ -16,7 +16,9 @@ permissions and timing. Evaluation cases (`EV-*`) are in `datasets/*.jsonl`.
 **unit** · Identity: `Caller` is built from `activity.from_property.aad_object_id` and the
 tenant ID; a user ID written in the message text is ignored; another tenant is rejected,
 and every Teams turn from a tenant other than the Microsoft 365 tenant stops before any
-handler runs (`app.py` `before_turn`; the app is multi-tenant across two tenants, R-24).
+handler runs (`app.py` `before_turn`; the app is multi-tenant across two tenants, R-24). A
+made-up message is refused before anything is sent (`tests/test_teams.py`): one with a
+genuine Entra token from any tenant, or with a reply address that isn't Microsoft's.
 
 ### CHK-02
 **unit** · Authorisation matrix: every (role × action × same/other project) combination
@@ -79,8 +81,8 @@ deputies who have not muted them.
 JSON, is retried once and then replaced with the safe fallback card.
 
 ### CHK-13
-**manual** · Channels: Miles does not reply to channel or group-chat messages that don't
-@mention it; it does reply when @mentioned.
+**unit** (`tests/test_teams.py`) + **manual** · Channels: Miles does not reply to channel or
+group-chat messages that don't @mention it; it does reply when @mentioned.
 
 ### CHK-14
 **sql** · Trace: the same input gives identical rows on repeated runs; `max_depth` is

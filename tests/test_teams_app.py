@@ -24,11 +24,10 @@ function global:Start-Sleep { param($Seconds) Log "wait $Seconds"
 function global:Connect-MicrosoftTeams { [CmdletBinding()] param($TenantId, [switch]$DisableWAM) [pscustomobject]@{ TenantId = $s.tenant } }
 function global:Disconnect-MicrosoftTeams { [CmdletBinding()] param() Log 'signed out' }
 function global:Get-TeamsApp { [CmdletBinding()] param($ExternalId)
-  if ($ExternalId -ne $env:BOT -or -not $s.has) { return }
-  if ($s.slow -gt 0) { $s.slow--; return }
+  if ($ExternalId -ne $env:BOT -or -not $s.has) { return }  # a new app isn't listed for minutes
   [pscustomobject]@{ Id = $env:CATALOG_ID; DisplayName = 'Miles'; DistributionMethod = 'organization' } }
 function global:New-TeamsApp { [CmdletBinding()] param($DistributionMethod, $Path)
-  Log "New-TeamsApp $DistributionMethod"; if ($s.refuses) { Write-Error $s.refuses } else { $s.has = $true } }
+  Log "New-TeamsApp $DistributionMethod"; if ($s.refuses) { Write-Error $s.refuses } else { [pscustomobject]@{ Id = $env:CATALOG_ID } } }
 function global:Set-TeamsApp { [CmdletBinding()] param($Id, $Path) Log "Set-TeamsApp $Id"; if ($s.refuses) { Write-Error $s.refuses } }
 try { & $env:SCRIPT -TenantId $env:TENANT -Package $env:PACKAGE -WaitMinutes 1 }
 catch { $_.Exception.Message; exit 1 }  # uncaught, PowerShell would wrap the text to the screen
@@ -62,26 +61,25 @@ def test_the_package_covers_every_chat_and_what_teams_insists_on(package):
 
 
 @pytest.mark.parametrize(("teams", "code", "changes", "says"), [
-    ({}, 0, ["New-TeamsApp organization", "wait 5"], LINK),
-    ({"slow": 2}, 0, ["New-TeamsApp organization", "wait 5", "wait 5", "wait 5"], LINK),
+    ({}, 0, ["New-TeamsApp organization"], LINK),
     ({"has": True}, 0, [f"Set-TeamsApp {CATALOG_ID}"], LINK),
     ({"tenant": BOT}, 1, [], "Nothing was changed"),
     ({"refuses": "Code: Forbidden"}, 1, ["New-TeamsApp organization"], "Forbidden"),
     ({"refuses": "Code: BadRequest", "fixed_after": 2}, 0,
-     ["New-TeamsApp organization", "wait 5", "wait 5", "wait 1", "New-TeamsApp organization", "wait 5"], LINK),
+     ["New-TeamsApp organization", "wait 5", "wait 5", "wait 1", "New-TeamsApp organization"], LINK),
     ({"has": True, "refuses": "Code: Conflict", "fixed_after": 1}, 0,
      [f"Set-TeamsApp {CATALOG_ID}", "wait 5", "wait 1", f"Set-TeamsApp {CATALOG_ID}"], "an update also needs a higher 'version'"),
     ({"refuses": "Code: BadRequest"}, 1, ["New-TeamsApp organization"] + ["wait 5"] * 12, "There was no new package for 1 minutes"),
-    ({"slow": 99}, 1, ["New-TeamsApp organization"] + ["wait 5"] * 12, "Built for your org"),
-], ids=["new", "slow-to-list", "update", "wrong-tenant", "no-rights", "refused-then-corrected", "same-version-then-raised",
-        "never-corrected", "never-listed"])
+    ({"has": True, "refuses": "Code: Conflict"}, 1, [f"Set-TeamsApp {CATALOG_ID}"] + ["wait 5"] * 12, LINK),
+], ids=["new", "update", "wrong-tenant", "no-rights", "refused-then-corrected", "same-version-then-raised", "never-corrected",
+        "same-version-to-see-the-link"])
 def test_uploading(package, tmp_path, teams, code, changes, says):
     if not PWSH:
         pytest.skip("needs PowerShell 7 (pwsh)")
     calls, runner = tmp_path / "calls.txt", tmp_path / "run.ps1"
     calls.write_text("", encoding="utf-8")
     runner.write_text(TEAMS, encoding="utf-8")
-    env = {**os.environ, "TEAMS": json.dumps({"tenant": TENANT, "has": False, "slow": 0, "refuses": "", "fixed_after": 0, **teams}),
+    env = {**os.environ, "TEAMS": json.dumps({"tenant": TENANT, "has": False, "refuses": "", "fixed_after": 0, **teams}),
            "CALLS": str(calls), "SCRIPT": str(ROOT / "scripts" / "upload_teams_app.ps1"), "TENANT": TENANT, "BOT": BOT,
            "CATALOG_ID": CATALOG_ID, "PACKAGE": str(package), "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1", "NO_COLOR": "1"}
     result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(runner)], env=env,

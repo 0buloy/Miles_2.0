@@ -35,6 +35,8 @@ function Wait-NewPackage([datetime] $Built) {
     Start-Sleep -Seconds 1  # until the file is written completely
 }
 
+function Get-Link($App) { "https://teams.microsoft.com/l/app/$($App.Id)?tenantId=$TenantId" }
+
 Read-Manifest | Out-Null  # a damaged package stops here, before the sign-in
 Write-Host 'Sign in in the browser with an admin account of the Microsoft 365 tenant ...'
 $session = Connect-MicrosoftTeams -TenantId "$TenantId" -DisableWAM -ErrorAction Stop
@@ -47,8 +49,14 @@ try {
         $name = "$($manifest.name.short) $($manifest.version)"
         $app = Get-TeamsApp -ExternalId $manifest.id -ErrorAction Stop
         try {
-            if ($app) { Set-TeamsApp -Id $app.Id -Path $Package -ErrorAction Stop | Out-Null }
-            else { New-TeamsApp -DistributionMethod organization -Path $Package -ErrorAction Stop | Out-Null }
+            if ($app) {
+                Write-Host "This tenant already has the app: $(Get-Link $app)"
+                Set-TeamsApp -Id $app.Id -Path $Package -ErrorAction Stop | Out-Null
+                Write-Host "Updated to $name."
+            } else {
+                $app = New-TeamsApp -DistributionMethod organization -Path $Package -ErrorAction Stop
+                Write-Host "Added $name."
+            }
             $accepted = $true
         } catch {
             if ($_.Exception.Message -notmatch 'BadRequest|Conflict') { throw }  # not the package's fault, such as missing rights
@@ -58,15 +66,9 @@ try {
             Wait-NewPackage $built
         }
     }
-    Write-Host "$($app ? 'Updated to' : 'Added') $name."
-
-    for ($try = 1; -not $app; $try++) {
-        if ($try -gt 12) { throw "Teams doesn't list $name yet. Look for it later in Teams, under Apps, Built for your org." }
-        Start-Sleep -Seconds 5
-        $app = Get-TeamsApp -ExternalId $manifest.id -ErrorAction Stop
-    }
-    Write-Host 'Done. To use it, open this link where you are signed in to Teams in that tenant, and click Add:'
-    Write-Host "https://teams.microsoft.com/l/app/$($app.Id)?tenantId=$TenantId"
+    Write-Host 'Done. To use it, open this link where you are signed in to Teams in that tenant, and click Add.'
+    Write-Host 'A new app can take a while to appear in Teams.'
+    Write-Host (Get-Link $app)
 } finally {
     Disconnect-MicrosoftTeams -ErrorAction SilentlyContinue | Out-Null
 }

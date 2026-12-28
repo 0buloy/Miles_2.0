@@ -2,6 +2,7 @@
 state is durable in Azure (FR-PLT-021, CHK-29)."""
 
 import asyncio
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -137,6 +138,13 @@ def test_turns_cut_off_by_a_restart_are_closed():
     assert run(go()) == 1
     assert sink == [("update", "m-old", INTERRUPTED)]
     assert bg.turn_log.rows["old"]["status"] == "Interrupted" and bg.turn_log.rows["new"]["status"] == "Running"
+
+
+def test_the_scheduler_action_has_only_the_fields_logic_apps_knows():
+    """Logic Apps rejects an action with a field it doesn't know: retryPolicy belongs in inputs."""
+    action = re.search(r"^        run_job: \{\n(.*?)^        \}", BICEP, re.MULTILINE | re.DOTALL).group(1)
+    assert re.findall(r"^          (\w+):", action, re.MULTILINE) == ["type", "inputs"]
+    assert re.findall(r"^            (\w+):", action, re.MULTILINE) == ["method", "uri", "authentication", "retryPolicy"]
 
 
 def test_state_is_durable_in_azure():

@@ -61,7 +61,7 @@ OUT="$(az deployment group create \
   --parameters "@$PARAMS" \
   --query properties.outputs --output json)"
 
-out() { python3 -c "import json,sys; print(json.loads(sys.argv[1])[sys.argv[2]]['value'])" "$OUT" "$1" | nocr; }
+out() { printf '%s' "$OUT" | python3 -c "import json,sys; print(json.load(sys.stdin)[sys.argv[1]]['value'])" "$1" | nocr; }
 WEB_APP="$(out webAppName)"
 SITE_GRANT_APP="$(out siteGrantWebAppName)"
 echo "Web app:           $(out webAppHostName)"

@@ -40,7 +40,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -92,6 +93,16 @@ class Az:
     def try_json(self, *args: str) -> Any:
         code, out, _ = self.runner([*args, "--output", "json"])
         return json.loads(out) if code == 0 and out.strip() else None
+
+
+@contextmanager
+def json_file(value: Any) -> Iterator[str]:
+    """A JSON value as an `@file` argument. Never pass JSON itself: on Windows az is a batch file,
+    and a bracket in the text ends its IF ( ... ) block."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "value.json"
+        path.write_text(json.dumps(value), encoding="utf-8")
+        yield f"@{path}"
 
 
 # ---------- parameters file ----------
@@ -163,11 +174,9 @@ def ensure_app(az: Az, app_id: str, display_name: str, audience: str) -> tuple[s
 
 
 def configure_app(az: Az, app_id: str, audience: str, access: list[dict[str, Any]]) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        manifest = Path(tmp) / "required-resource-accesses.json"
-        manifest.write_text(json.dumps(access), encoding="utf-8")
+    with json_file(access) as manifest:
         az.text("ad", "app", "update", "--id", app_id, "--sign-in-audience", audience,
-                "--identifier-uris", f"api://{app_id}", "--required-resource-accesses", f"@{manifest}")
+                "--identifier-uris", f"api://{app_id}", "--required-resource-accesses", manifest)
 
 
 def ensure_service_principal(az: Az, app_id: str) -> bool:
@@ -187,16 +196,16 @@ def ensure_fic(az: Az, app_id: str, wanted: dict[str, Any]) -> str:
     """'added', 'updated' or 'unchanged'."""
     current = next((f for f in az.json("ad", "app", "federated-credential", "list", "--id", app_id) or []
                     if f.get("name") == wanted["name"]), None)
-    body = json.dumps(wanted)
-    if current is None:
-        az.text("ad", "app", "federated-credential", "create", "--id", app_id, "--parameters", body)
-        return "added"
-    if (current.get("subject"), current.get("issuer")) == (wanted["subject"], wanted["issuer"]):
+    if current and (current.get("subject"), current.get("issuer")) == (wanted["subject"], wanted["issuer"]):
         return "unchanged"
-    # A new resource group or subscription means new identities: point the credential at them.
-    az.text("ad", "app", "federated-credential", "update", "--id", app_id,
-            "--federated-credential-id", current.get("id") or wanted["name"], "--parameters", body)
-    return "updated"
+    with json_file(wanted) as body:
+        if current is None:
+            az.text("ad", "app", "federated-credential", "create", "--id", app_id, "--parameters", body)
+            return "added"
+        # A new resource group or subscription means new identities: point the credential at them.
+        az.text("ad", "app", "federated-credential", "update", "--id", app_id,
+                "--federated-credential-id", current.get("id") or wanted["name"], "--parameters", body)
+        return "updated"
 
 
 def has_secret_or_certificate(az: Az, app_id: str) -> bool:

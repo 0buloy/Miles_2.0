@@ -426,8 +426,8 @@ resource schedulers 'Microsoft.Logic/workflows@2019-05-01' = [for job in jobs: i
               identity: schedulerIdentity.id
               audience: jobAudience
             }
+            retryPolicy: { type: 'none' } // the next tick retries; jobs are idempotent
           }
-          retryPolicy: { type: 'none' } // the next tick retries; jobs are idempotent
         }
       }
     }

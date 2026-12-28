@@ -34,6 +34,7 @@ class FakeAz:
         self.redirects: dict[str, list[str]] = redirects or {}
         self.calls: list[list[str]] = []
         self.access: dict[str, list] = {}
+        self.fic_bodies: dict[str, dict] = {}
         self.created = 0
 
     def __call__(self, args):
@@ -61,8 +62,7 @@ class FakeAz:
         if joined.startswith("ad app update"):
             app_id = value("--id")
             if "--required-resource-accesses" in args:
-                path = value("--required-resource-accesses").lstrip("@")
-                self.access[app_id] = json.loads(Path(path).read_text(encoding="utf-8"))
+                self.access[app_id] = self.read_file(value("--required-resource-accesses"))
             if "--web-redirect-uris" in args:
                 self.redirects[app_id] = args[args.index("--web-redirect-uris") + 1:]
             return 0, "", ""
@@ -74,11 +74,17 @@ class FakeAz:
         if joined.startswith("ad app federated-credential list"):
             return 0, json.dumps(self.fics.get(value("--id"), [])), ""
         if joined.startswith("ad app federated-credential"):
+            self.fic_bodies[value("--id")] = self.read_file(value("--parameters"))
             return 0, "{}", ""
         if joined.startswith("ad app credential list"):
             has = value("--id") in self.secrets and "--cert" not in args
             return 0, json.dumps([{"keyId": "k"}] if has else []), ""
         raise AssertionError(f"unexpected az call: {joined}")
+
+    @staticmethod
+    def read_file(argument):
+        assert argument.startswith("@"), "JSON goes to az in a file, not on the command line"
+        return json.loads(Path(argument[1:]).read_text(encoding="utf-8"))
 
     def find(self, prefix):
         return [c for c in self.calls if " ".join(c).startswith(prefix)]
@@ -180,8 +186,8 @@ def test_federated_credentials_trust_the_azure_tenant_identities(tmp_path):
     az = FakeAz(existing_apps={"bot-1", "grant-1"})
     clean, _ = run_finish(az, params_file(tmp_path, m365TenantId=M365, botAppId="bot-1", siteGrantAppId="grant-1"))
     assert clean
-    created = {c[c.index("--id") + 1]: json.loads(c[c.index("--parameters") + 1])
-               for c in az.find("ad app federated-credential create")}
+    created = az.fic_bodies
+    assert len(az.find("ad app federated-credential create")) == len(created) == 2
     assert created["bot-1"]["subject"] == "bot-mi" and created["grant-1"]["subject"] == "grant-mi"
     for fic in created.values():
         assert fic["issuer"] == f"https://login.microsoftonline.com/{AZURE}/v2.0"  # not the M365 tenant
@@ -217,6 +223,16 @@ def test_federated_credentials_are_repointed_after_a_move_and_left_alone_otherwi
     run_finish(az, params_file(tmp_path, botAppId="bot-1", siteGrantAppId="grant-1"), bot="new-mi")
     assert [c[c.index("--id") + 1] for c in az.find("ad app federated-credential update")] == ["bot-1"]
     assert az.find("ad app federated-credential create") == []
+
+
+def test_no_argument_can_break_the_windows_batch_file(tmp_path):
+    """On Windows az is a batch file that puts our arguments inside IF ( ... ): a bracket, a double
+    quote or any of & | < > ^ % in one of them breaks it."""
+    az, path = FakeAz(), params_file(tmp_path, m365TenantId=M365, namePrefix="demo", allowPrivateChannels=True)
+    run_apps(az, path)
+    run_finish(az, path)
+    assert az.find("ad app federated-credential create")
+    assert [a for call in az.calls for a in call if set(a) & set('()"&|<>^%')] == []
 
 
 def test_a_client_secret_is_reported(tmp_path):

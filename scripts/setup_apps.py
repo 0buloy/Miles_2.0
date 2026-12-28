@@ -226,18 +226,12 @@ def consent_url(m365_tenant: str, app_id: str, redirect_uri: str = "") -> str:
     return url + (f"&redirect_uri={quote(redirect_uri, safe='')}" if redirect_uri else "")
 
 
-def exchange_commands(app_id: str, mailbox: str, name: str = "Miles") -> list[str]:
-    """Exchange RBAC for Applications: Miles may read and move mail in the intake mailbox only.
-    The object ID is the Miles app's in the Microsoft 365 tenant, which exists after consent."""
-    scope = "Miles intake mailbox"
-    return [
-        "Connect-ExchangeOnline",
-        f'New-ServicePrincipal -AppId {app_id} -ObjectId <Object ID of "{name}" in Enterprise applications, '
-        f'Microsoft 365 tenant> -DisplayName "{name}"',
-        f'New-ManagementScope -Name "{scope}" -RecipientRestrictionFilter "PrimarySmtpAddress -eq \'{mailbox}\'"',
-        f'New-ManagementRoleAssignment -App {app_id} -Role "Application Mail.ReadWrite" -CustomResourceScope "{scope}"',
-        f"Test-ServicePrincipalAuthorization -Identity {app_id} -Resource {mailbox}",
-    ]
+def mailbox_command(m365_tenant: str, app_id: str, mailbox: str, name: str = "Miles") -> str:
+    """Miles may read and move mail in the intake mailbox only (scripts/setup_mailbox.ps1). The
+    object ID is the Miles app's in the Microsoft 365 tenant, which exists after consent."""
+    command = (f'pwsh scripts/setup_mailbox.ps1 -TenantId {m365_tenant} -AppId {app_id} -Mailbox {mailbox} '
+               f'-ObjectId <Object ID of "{name}" in Enterprise applications, Microsoft 365 tenant>')
+    return command if name == "Miles" else f'{command} -Name "{name}"'
 
 
 # ---------- commands ----------
@@ -308,9 +302,8 @@ def cmd_finish(az: Az, params_path: Path, bot_identity: str, site_grant_identity
         if grant_app:
             out(f"   {grant_name + ':':<{width}} {consent_url(m365, grant_app, redirect)}")
         mailbox = str(param(params, "intakeMailbox") or "<intake mailbox>")
-        out("2. An Exchange admin then runs, in PowerShell (takes up to 2 hours to apply):")
-        for line in exchange_commands(bot_app, mailbox, miles_name):
-            out(f"   {line}")
+        out("2. An Exchange admin then runs, in PowerShell 7 (quickstart, section 3.2):")
+        out(f"   {mailbox_command(m365, bot_app, mailbox, miles_name)}")
     return clean
 
 

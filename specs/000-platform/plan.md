@@ -213,7 +213,8 @@ eval/                  datasets/*.jsonl, checks.md, run_eval.py, foundry_eval.py
                        choose_model.py, models.example.json, README.md
 appPackage/            Teams manifest
 infra/                 main.bicep, main.parameters.json, deploy.sh, graph-permissions.json
-scripts/               check_traceability.py, publish_agent.py, setup_apps.py (app registrations)
+scripts/               check_traceability.py, publish_agent.py, setup_apps.py (app registrations),
+                       setup_mailbox.ps1 (Exchange: Miles reaches the intake mailbox only)
 .github/workflows/     ci.yml (every push), eval.yml (release gate on a test deployment)
 tests/                 pytest unit tests
 ```

@@ -17,8 +17,8 @@ admin of the Microsoft 365 tenant; everything else is done from the Azure tenant
   *Application Developer* role), and the Azure CLI (`az`), Bicep (`az bicep install`) and
   Python 3.12 or later.
 - In the Microsoft 365 tenant: a Global Administrator or Privileged Role Administrator
-  for one consent click per app, an Exchange admin for the intake mailbox, and a Teams
-  admin for the app upload.
+  for one consent click per app, an Exchange admin for the intake mailbox (with PowerShell
+  7 and `Install-PSResource ExchangeOnlineManagement`), and a Teams admin for the app upload.
 - Answers to R-04 (region, models) in `research.md`.
 - The scripts' packages, once, from the repository folder: `python -m venv .venv`, activate
   it (`source .venv/bin/activate`; in Git Bash `source .venv/Scripts/activate`), then
@@ -110,13 +110,14 @@ One run does all of this, and running it again is safe:
    and IT security signs off on that (R-22, T039).
 2. **Intake mailbox** (Exchange admin): create the shared mailbox `miles-intake@` with
    plus addressing on, and the mail-flow rule for older projects' group addresses (R-03).
-   Then run the PowerShell the deploy printed. It limits Miles to that one mailbox with
-   **Exchange RBAC for Applications**: `New-ServicePrincipal` (paste the *Object ID* of
-   *Miles* from *Enterprise applications* in the Microsoft 365 tenant, not from *App
-   registrations*), `New-ManagementScope`, `New-ManagementRoleAssignment` with the role
-   *Application Mail.ReadWrite*, and `Test-ServicePrincipalAuthorization` to check it.
-   It can take up to 2 hours to apply. **Don't** grant the Graph permission `Mail.ReadWrite`
-   in Entra: that would open every mailbox.
+   Then run the `scripts/setup_mailbox.ps1` command the deploy printed, with the *Object ID*
+   of *Miles* from *Enterprise applications* in the Microsoft 365 tenant (not from *App
+   registrations*). It limits Miles to that one mailbox with **Exchange RBAC for
+   Applications**, and checks that Miles can't reach another. If the tenant never had
+   custom Exchange settings, the script turns them on first. Exchange can then refuse the
+   permission for a while, so the script tries again every 2 minutes, for up to an hour.
+   Miles can use the mailbox within 2 hours. **Don't** grant the Graph permission
+   `Mail.ReadWrite` in Entra: that would open every mailbox.
 3. **Sites.Selected**: nothing to do. Each project team's site is granted to Miles by the
    site-grant service when the team is created (R-10).
 4. **PM group and team policies.** Create a security group (in the Microsoft 365 tenant)

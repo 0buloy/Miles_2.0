@@ -70,10 +70,11 @@ finding can stop the build.
 - **Permission** (decided 2026-12-26): **no** Entra consent for Graph `Mail.ReadWrite`.
   Exchange **RBAC for Applications** gives the Miles app the role *Application
   Mail.ReadWrite* on a management scope that holds the intake mailbox only; `deploy.sh`
-  prints the commands (quickstart §3.2). An Entra `Mail.ReadWrite` grant applies to every
-  mailbox, and Exchange adds the two grants together, so the scope would limit nothing.
-  With two tenants (R-24), `New-ServicePrincipal` takes the object ID of the Miles app in
-  the **Microsoft 365** tenant (*Enterprise applications*), not the Azure one.
+  prints the command (`scripts/setup_mailbox.ps1`, quickstart §3.2). An Entra
+  `Mail.ReadWrite` grant applies to every mailbox, and Exchange adds the two grants
+  together, so the scope would limit nothing. With two tenants (R-24), the script takes the
+  object ID of the Miles app in the **Microsoft 365** tenant (*Enterprise applications*),
+  not the Azure one.
 - **Question**: Does plus addressing deliver `miles-intake+unicorn@…` with the original
   `To` header? Does the mail-flow rule keep the original `To` on the Bcc copy? Does the
   RBAC scope hold?
@@ -434,7 +435,7 @@ finding can stop the build.
 - **Decided** (user, 2026-12-26): one Entra tenant for the Azure subscription and a
   separate one for Microsoft 365 (Teams, Planner, Exchange, SharePoint, the people).
   Miles is a hackathon MVP, so setup stays short: one `deploy.sh` run, then two consent
-  links and one block of PowerShell in the Microsoft 365 tenant (quickstart §2 and §3).
+  links and one PowerShell script in the Microsoft 365 tenant (quickstart §2 and §3).
 - **Design (option 2 below, built)**: Miles's two app registrations, *Miles* (the bot and
   its Graph identity) and *Miles site grant*, live in the **Azure** tenant next to the
   managed identities they trust, are **multi-tenant**, and are consented in the

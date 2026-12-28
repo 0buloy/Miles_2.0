@@ -205,13 +205,11 @@ def test_consent_links_are_for_the_microsoft_365_tenant_and_land_on_the_done_pag
     assert az.redirects["bot-1"] == ["https://keep.example/cb", page]  # other reply addresses are kept
 
 
-def test_the_exchange_commands_scope_miles_to_the_intake_mailbox(tmp_path):
+def test_the_mailbox_command_is_for_miles_and_the_intake_mailbox(tmp_path):
     az = FakeAz(existing_apps={"bot-1", "grant-1"})
     _, printed = run_finish(az, params_file(tmp_path, m365TenantId=M365, botAppId="bot-1", siteGrantAppId="grant-1"))
-    assert "New-ServicePrincipal -AppId bot-1" in printed
-    assert "\"PrimarySmtpAddress -eq 'miles-intake@contoso.com'\"" in printed
-    assert 'New-ManagementRoleAssignment -App bot-1 -Role "Application Mail.ReadWrite" -CustomResourceScope' in printed
-    assert "grant-1 -Role" not in printed  # the site-grant app gets no mail access
+    assert f"setup_mailbox.ps1 -TenantId {M365} -AppId bot-1 -Mailbox miles-intake@contoso.com -ObjectId <" in printed
+    assert "-AppId grant-1" not in printed  # the site-grant app gets no mail access
 
 
 def test_federated_credentials_are_repointed_after_a_move_and_left_alone_otherwise(tmp_path):

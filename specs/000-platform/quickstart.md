@@ -131,8 +131,9 @@ One run does all of this, and running it again is safe:
 5. **Teams app** (Teams admin): run the two commands the deploy printed.
    `scripts/build_app_package.py` builds the package, and `scripts/upload_teams_app.ps1`
    adds it to the tenant's own Teams apps (R-05) and prints a link. Whoever wants to use
-   Miles opens the link and clicks *Add*. Teams can take a few hours to show a new app to
-   everyone. Say *hi* to Miles: it answers whether Teams, Azure and Microsoft 365 work
+   Miles opens the link and clicks *Add*. If Teams refuses the package, the script shows
+   why and waits for a corrected one, so you sign in once. Teams can take a few hours to
+   show a new app to everyone. Say *hi* to Miles: it answers whether Teams, Azure and Microsoft 365 work
    together (R-24). After a change to the manifest, raise its `version` and run both again.
    Allow the app in the Teams admin centre so Miles can install it in each new project team
    with its RSC permission. For the demo, Phoenix's team and plan are created by `seed.py`;

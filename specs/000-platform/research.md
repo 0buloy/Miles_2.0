@@ -122,6 +122,15 @@ finding can stop the build.
 ### R-05 · Teams custom app approval [VERIFY]
 - **Day-1 check**: upload the package to the demo tenant with
   `scripts/upload_teams_app.ps1` (the tenant's own app catalogue; quickstart §3.5).
+- **Found 2026-12-28**: Teams refused the first package, although it passed Microsoft's
+  manifest schema. An app for teams must declare `supportsChannelFeatures: tier1`, which
+  exists from manifest version 1.25: it promises to work in standard, private and shared
+  channels. Miles doesn't read more because of it: its RSC permission covers a private or
+  shared channel only after someone adds Miles there.
+  Source: [Agents and tab apps for shared and private channels](https://learn.microsoft.com/en-us/microsoftteams/platform/build-apps-for-shared-private-channels).
+- **To decide with T016**: in a shared channel or a group chat, people without a role in
+  the project can read along, also from other companies. Proposal: Miles gives no project
+  data there and offers the personal chat.
 - **Owner**: Project lead with the tenant's Teams admin. **Fallback**: custom-app upload
   limited to the demo users through an app setup policy.
 
@@ -238,7 +247,9 @@ finding can stop the build.
     owner; members must be team members); each has its own site. **Apps in private
     channels** were announced (MC1197145), with a rollout pause reported in March 2026;
     bots are reported to receive @mentions there, but RSC does not deliver all private
-    channel messages. **Planner tabs** in private channels: no current confirmation.
+    channel messages. On 2026-12-28 Microsoft's documentation says agents are supported in
+    private and shared channels, once added to each one (R-05); check 8 confirms it.
+    **Planner tabs** in private channels: no current confirmation.
 - **Day-1 checks**, with the app token in a test tenant:
   1. Create a group with Miles's service principal and a user as owners, then a team from
      it; time it. Then delete it with Miles's token (no `Group.ReadWrite.All`).

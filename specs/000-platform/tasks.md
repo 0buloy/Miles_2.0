@@ -25,7 +25,7 @@ SQL, tools & access), **Test** (data & testing), **Lead**.
 - [ ] T013 `propose_changes` executor: validate ops, base versions, expiry (`src/miles_service/tools/propose_changes.py`) → FR-PLT-007. **Data**
 - [ ] T014 `approvals.py`: approve / reject / expire / stale / apply / revert, idempotency (`src/miles_service/approvals.py`) → FR-PLT-008, FR-PLT-009. **Data**
 - [ ] T015 `cards.py`: validate the response contract, render templates, safe fallback (`src/miles_service/cards.py`) → FR-PLT-010. **Agent**
-- [ ] T016 `app.py`: `/api/messages`, @mention handling, card verbs, `/api/jobs/*` auth (token check done: `service_auth.py`, `jobs.caller_policy`) (`src/miles_service/app.py`) → FR-PLT-011, FR-PLT-015. **Agent**
+- [ ] T016 `app.py`: `/api/messages`, @mention handling, who can read along in shared channels and group chats (R-05), card verbs, `/api/jobs/*` auth (token check done: `service_auth.py`, `jobs.caller_policy`) (`src/miles_service/app.py`) → FR-PLT-011, FR-PLT-015. **Agent**
 - [ ] T017 `planner.py` + `planner-sync` job (`src/miles_service/planner.py`) → FR-PLT-012. **Data**
 - [ ] T018 `intake.py` + `intake-poll` job (`src/miles_service/intake.py`) → FR-PLT-015. **Data**
 - [ ] T019 Conversation references and proactive sending (`src/miles_service/app.py`) → FR-PLT-016. **Agent**

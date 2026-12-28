@@ -1,6 +1,6 @@
 {
-  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
-  "manifestVersion": "1.17",
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.25",
   "version": "0.1.0",
   "id": "${{TEAMS_APP_ID}}",
   "developer": {
@@ -27,7 +27,8 @@
       "botId": "${{BOT_ID}}",
       "scopes": [
         "personal",
-        "team"
+        "team",
+        "groupChat"
       ],
       "supportsFiles": true,
       "isNotificationOnly": false,
@@ -81,6 +82,7 @@
       ]
     }
   ],
+  "supportsChannelFeatures": "tier1",
   "permissions": [
     "identity",
     "messageTeamMembers"

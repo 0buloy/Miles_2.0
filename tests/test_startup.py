@@ -1,15 +1,22 @@
-"""Both web apps start with the settings infra/main.bicep gives them, and refuse callers without a token."""
+"""Both web apps start in App Service: the package deploy.sh uploads, run with the command and settings
+infra/main.bicep gives each app. They answer, and refuse callers without a token."""
 
-import asyncio
 import importlib
 import os
 import re
+import socket
+import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
+import zipfile
 from pathlib import Path
 
 import pytest
-from aiohttp.test_utils import TestClient, TestServer
 from microsoft_agents.hosting.core.authorization.jwt import TokenValidationConfig
+
+from test_deploy_script import run_deploy
 
 BICEP = (Path(__file__).resolve().parents[1] / "infra" / "main.bicep").read_text(encoding="utf-8")
 M365, AZURE = "22222222-2222-2222-2222-222222222222", "44444444-4444-4444-4444-444444444444"
@@ -32,45 +39,76 @@ VALUES = {  # what the deploy fills in; a setting that isn't here starts empty
 }
 
 
-@pytest.fixture
-def start(monkeypatch):
-    """start("miles_service.app") -> its aiohttp app, with only that web app's settings from the template."""
-    def _start(module):
-        settings = BICEP.split(f"appCommandLine: 'python -m {module}'")[1].split("appSettings: [")[1].split("\n      ]")[0]
-        for name in [n for n in os.environ if n.startswith(("MILES_", "FOUNDRY_", "CONNECTIONS"))]:
-            monkeypatch.delenv(name)
-        for name in re.findall(r"\{ name: '(\w+)'", settings):
-            if name != "PYTHONPATH":
-                monkeypatch.setenv(name, VALUES.get(name, ""))
-        monkeypatch.setenv("WEBSITE_SITE_NAME", "miles-app")  # as App Service does
-        sys.modules.pop(module, None)
-        return importlib.import_module(module).create_app()
-
-    yield _start
-    for module in ("miles_service.app", "miles_service.site_grant"):
-        sys.modules.pop(module, None)
+def settings_of(module):
+    """The app settings of one web app: fixed values from the template, the others from VALUES."""
+    block = BICEP.split(f"appCommandLine: 'python -m {module}'")[1].split("appSettings: [")[1].split("\n      ]")[0]
+    return {name: VALUES.get(name, fixed) for name, fixed in re.findall(r"\{ name: '(\w+)', value: (?:'([^'$]*)' \})?", block)}
 
 
-def ask(app, *requests):
-    async def go():
-        async with TestClient(TestServer(app)) as client:
-            return [(await client.request(method, path, headers=headers)).status for method, path, headers in requests]
-    return asyncio.run(go())
+def clean_env():
+    return {k: v for k, v in os.environ.items() if not k.startswith(("MILES_", "FOUNDRY_", "CONNECTIONS", "PYTHON"))}
 
 
-def test_miles_starts_and_refuses_callers_without_a_token(start):
-    app = start("miles_service.app")
-    assert ask(app,
-               ("GET", f"/setup/consented?admin_consent=True&tenant={M365}", {}),
-               ("POST", "/api/messages", {}),
-               ("POST", "/api/messages", {"Authorization": "Bearer not-a-token"}),
-               ("POST", "/api/jobs/digest", {})) == [200, 401, 401, 401]
+@pytest.fixture(scope="module")
+def unpacked(tmp_path_factory):
+    """App Service unpacks the package into a new folder in /tmp on every start, and runs the app from there."""
+    _, _, log = run_deploy(tmp_path_factory.mktemp("deploy"))
+    folder = tmp_path_factory.mktemp("8df64ae5ee34f80")
+    with zipfile.ZipFile(log / "miles-abc-app.zip") as package:
+        package.extractall(folder)
+    return folder
 
 
-def test_messages_are_accepted_only_for_the_bot_app(start):
-    policy = TokenValidationConfig.from_config(start("miles_service.app")["agent_configuration"])
+def status(url, method="GET", token=None):
+    request = urllib.request.Request(url, method=method, headers={"Authorization": f"Bearer {token}"} if token else {})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status
+    except urllib.error.HTTPError as answer:
+        return answer.code
+
+
+@pytest.mark.parametrize(("module", "requests"), [
+    ("miles_service.app", [
+        (("/setup/consented?admin_consent=True&tenant=" + M365,), 200),
+        (("/api/messages", "POST"), 401),
+        (("/api/messages", "POST", "not-a-token"), 401),
+        (("/api/jobs/digest", "POST"), 401),
+    ]),
+    ("miles_service.site_grant", [(("/healthz",), 200), (("/api/grant", "POST"), 401)]),
+])
+def test_the_package_starts_and_refuses_callers_without_a_token(unpacked, tmp_path, module, requests):
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    env = {**clean_env(), **settings_of(module), "PORT": str(port), "WEBSITE_SITE_NAME": "miles-app"}
+    log = tmp_path / "app.log"
+    with log.open("w", encoding="utf-8") as out:
+        app = subprocess.Popen([sys.executable, "-m", module], cwd=unpacked, env=env, stdout=out, stderr=out)
+    try:
+        for _ in range(240):
+            assert app.poll() is None, log.read_text(encoding="utf-8")[-2000:]
+            try:
+                status(f"http://127.0.0.1:{port}/")
+                break
+            except OSError:
+                time.sleep(0.25)
+        base = f"http://127.0.0.1:{port}"
+        assert [status(base + path, *rest) for (path, *rest), _ in requests] == [expected for _, expected in requests]
+    finally:
+        app.terminate()
+        app.wait(20)
+
+
+def test_messages_are_accepted_only_for_the_bot_app(monkeypatch):
+    for name in set(os.environ) - set(clean_env()):
+        monkeypatch.delenv(name)
+    for name, value in settings_of("miles_service.app").items():
+        monkeypatch.setenv(name, value)
+    sys.modules.pop("miles_service.app", None)
+    try:
+        app = importlib.import_module("miles_service.app").create_app()
+    finally:
+        sys.modules.pop("miles_service.app", None)
+    policy = TokenValidationConfig.from_config(app["agent_configuration"])
     assert policy.audiences == [BOT_APP] and policy.anonymous_allowed is False
-
-
-def test_the_site_grant_service_starts_and_refuses_callers_without_a_token(start):
-    assert ask(start("miles_service.site_grant"), ("GET", "/healthz", {}), ("POST", "/api/grant", {})) == [200, 401]

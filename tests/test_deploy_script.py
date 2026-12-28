@@ -79,8 +79,7 @@ def _script(path: Path, text: str) -> None:
     path.chmod(0o755)
 
 
-@pytest.fixture
-def deployed(tmp_path):
+def run_deploy(tmp_path):
     """Runs deploy.sh the way Git Bash on Windows would; returns (result, az calls, log dir)."""
     if not shutil.which("bash") or not shutil.which("git") or not shutil.which("sed"):
         pytest.skip("needs bash, git and sed")
@@ -103,6 +102,11 @@ def deployed(tmp_path):
     assert result.returncode == 0, result.stderr
     calls = [json.loads(line) for line in (log / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
     return result, calls, log
+
+
+@pytest.fixture
+def deployed(tmp_path):
+    return run_deploy(tmp_path)
 
 
 def test_values_reach_az_without_the_windows_line_end(deployed):

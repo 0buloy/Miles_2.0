@@ -324,7 +324,7 @@ resource web 'Microsoft.Web/sites@2024-04-01' = {
       appCommandLine: 'python -m miles_service.app'
       appSettings: [
         { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'true' }
-        { name: 'PYTHONPATH', value: '/home/site/wwwroot/src' }
+        { name: 'PYTHONPATH', value: 'src' } // from the app's folder, which is a new one on every start
         { name: 'PORT', value: '8000' }
         { name: 'MILES_M365_TENANT_ID', value: m365TenantId }
         { name: 'MILES_AZURE_TENANT_ID', value: azureTenantId }
@@ -465,7 +465,7 @@ resource siteGrantWeb 'Microsoft.Web/sites@2024-04-01' = if (hasSiteGrant) {
       appCommandLine: 'python -m miles_service.site_grant'
       appSettings: [
         { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'true' }
-        { name: 'PYTHONPATH', value: '/home/site/wwwroot/src' }
+        { name: 'PYTHONPATH', value: 'src' } // from the app's folder, which is a new one on every start
         { name: 'PORT', value: '8000' }
         { name: 'MILES_M365_TENANT_ID', value: m365TenantId }
         { name: 'MILES_AZURE_TENANT_ID', value: azureTenantId }
